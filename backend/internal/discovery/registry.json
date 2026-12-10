@@ -1,0 +1,62 @@
+[
+  {
+    "name": "SuperApp",
+    "connector_type": "greenhouse",
+    "company_slug": "superapp",
+    "rate_limit_rpm": 6
+  },
+  {
+    "name": "Atomicwork",
+    "connector_type": "greenhouse",
+    "company_slug": "atomicwork",
+    "rate_limit_rpm": 6
+  },
+  {
+    "name": "Sarvam",
+    "connector_type": "ashby",
+    "company_slug": "sarvam",
+    "rate_limit_rpm": 6
+  },
+  {
+    "name": "Stripe",
+    "connector_type": "greenhouse",
+    "company_slug": "stripe",
+    "rate_limit_rpm": 6
+  },
+  {
+    "name": "GitLab",
+    "connector_type": "greenhouse",
+    "company_slug": "gitlab",
+    "rate_limit_rpm": 6
+  },
+  {
+    "name": "Coinbase",
+    "connector_type": "greenhouse",
+    "company_slug": "coinbase",
+    "rate_limit_rpm": 6
+  },
+  {
+    "name": "Palantir",
+    "connector_type": "lever",
+    "company_slug": "palantir",
+    "rate_limit_rpm": 6
+  },
+  {
+    "name": "Supabase",
+    "connector_type": "ashby",
+    "company_slug": "supabase",
+    "rate_limit_rpm": 6
+  },
+  {
+    "name": "PostHog",
+    "connector_type": "ashby",
+    "company_slug": "posthog",
+    "rate_limit_rpm": 6
+  },
+  {
+    "name": "CoinTracker",
+    "connector_type": "ashby",
+    "company_slug": "cointracker",
+    "rate_limit_rpm": 6
+  }
+]

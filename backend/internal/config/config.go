@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -14,17 +15,23 @@ import (
 )
 
 type Config struct {
-	HTTPAddr         string
-	DatabaseURL      string
-	RedisURL         string
-	DocumentRoot     string
-	AuthUsername     string
-	AuthPasswordHash string
-	JWTSecret        []byte
-	JWTTTL           time.Duration
-	AIWorkerURL      string
-	AIWorkerToken    string
-	AIWorkerTimeout  time.Duration
+	HTTPAddr              string
+	DatabaseURL           string
+	RedisURL              string
+	DocumentRoot          string
+	AuthUsername          string
+	AuthPasswordHash      string
+	JWTSecret             []byte
+	JWTTTL                time.Duration
+	AIWorkerURL           string
+	AIWorkerToken         string
+	AIWorkerTimeout       time.Duration
+	GreenhouseURL         string
+	LeverURL              string
+	AshbyURL              string
+	DiscoveryPollInterval time.Duration
+	OutboxPollInterval    time.Duration
+	EnableSeedSources     bool
 }
 
 func Load() (Config, error) {
@@ -44,6 +51,9 @@ func load(get func(string) string) (Config, error) {
 		AIWorkerURL:      get("AI_WORKER_URL"),
 		AIWorkerToken:    get("AI_WORKER_INTERNAL_TOKEN"),
 		AIWorkerTimeout:  30 * time.Second,
+		GreenhouseURL:    setting(get, "GREENHOUSE_API_URL", "https://boards-api.greenhouse.io/v1/boards"),
+		LeverURL:         setting(get, "LEVER_API_URL", "https://api.lever.co/v0/postings"),
+		AshbyURL:         setting(get, "ASHBY_API_URL", "https://api.ashbyhq.com/posting-api/job-board"),
 	}
 	if cfg.HTTPAddr == "" {
 		cfg.HTTPAddr = "127.0.0.1:8080"
@@ -88,5 +98,33 @@ func load(get func(string) string) (Config, error) {
 		}
 		cfg.JWTTTL = ttl
 	}
+	cfg.DiscoveryPollInterval, err = duration(get, "DISCOVERY_POLL_INTERVAL", 15*time.Minute, time.Second)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.OutboxPollInterval, err = duration(get, "OUTBOX_POLL_INTERVAL", 400*time.Millisecond, 10*time.Millisecond)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.EnableSeedSources, err = strconv.ParseBool(setting(get, "DISCOVERY_ENABLE_SEEDS", "false"))
+	if err != nil {
+		return Config{}, errors.New("DISCOVERY_ENABLE_SEEDS must be a boolean")
+	}
 	return cfg, nil
+}
+
+func setting(get func(string) string, name, fallback string) string {
+	if value := get(name); value != "" {
+		return value
+	}
+	return fallback
+}
+
+func duration(get func(string) string, name string, fallback, minimum time.Duration) (time.Duration, error) {
+	value := setting(get, name, fallback.String())
+	interval, err := time.ParseDuration(value)
+	if err != nil || interval < minimum {
+		return 0, fmt.Errorf("%s must be a duration of at least %s", name, minimum)
+	}
+	return interval, nil
 }

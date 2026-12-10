@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Milestone 2 JD analysis request",
+  "description": "Go publishes JSON in the event field on stream:ai:requests. aggregate_id must equal payload.job_id.",
+  "allOf": [
+    {
+      "$ref": "event_envelope.json"
+    },
+    {
+      "properties": {
+        "event_type": {
+          "const": "jd.analysis_requested"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "job_id",
+            "title",
+            "company_name",
+            "location",
+            "is_remote",
+            "employment_type",
+            "description",
+            "source_url"
+          ],
+          "properties": {
+            "job_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "company_name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 250
+            },
+            "location": {
+              "type": "string",
+              "maxLength": 350
+            },
+            "is_remote": {
+              "type": "boolean"
+            },
+            "employment_type": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 50000
+            },
+            "source_url": {
+              "type": "string",
+              "format": "uri",
+              "pattern": "^https://",
+              "maxLength": 2048
+            }
+          }
+        }
+      }
+    }
+  ]
+}

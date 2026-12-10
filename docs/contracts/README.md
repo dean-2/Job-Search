@@ -9,3 +9,9 @@ The browser sends a JWT to Go under `/api/v1/candidates`.
 - Manage project evidence at `/{candidate}/projects/{project}/evidence` and its item routes.
 - Retrieve the aggregate, editable draft at `GET /{candidate}/draft`. Upload one multipart `file` field at `POST /{candidate}/resume` to replace the draft. A successful upload returns the draft and its stored document key.
 - Use `POST /{candidate}/verify` to create a verified snapshot. List version metadata at `GET /{candidate}/versions`, or fetch one snapshot at `GET /{candidate}/versions/{version}`.
+
+## Redis Streams
+
+Each cross-language message has a JSON `event` field with the [event envelope](event_envelope.json). Go publishes [JD analysis requests](jd_analysis_requested.json) to `stream:ai:requests` through the outbox. The schema version is 1 and the occurrence timestamp uses UTC.
+
+The dead-letter stream is `stream:ai:dlq`. Its entries record the original `source_stream`, `consumer_group`, `message_id`, `reason`, `event`, and `delivery_count`. The Go and Python consumers preserve idempotency by event ID for seven days in Redis. SQL workflows also use durable idempotency keys.

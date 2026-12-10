@@ -26,6 +26,14 @@ To enable resume import, set `LLM_ENDPOINT` to a compatible chat completions end
 
 Import accepts text-based PDF and DOCX files up to 5 MiB. The upload replaces the editable draft and preserves the existing verified versions. [Candidate API and resume contract](docs/contracts/README.md)
 
+## Job discovery
+
+The Go scheduler polls enabled sources and records each run. On a fresh database, set `DISCOVERY_ENABLE_SEEDS=true` before startup to enable the built-in public boards. The default inserts them disabled so you can select which boards to follow. Use `GET /api/v1/discovery/sources` to list sources and `PUT /api/v1/discovery/sources` to enable or configure a source. Pass `name`, `connector_type`, `company_slug`, `rate_limit_rpm` (1–60), `enabled`, and a `base_url` for permitted RSS or Atom feeds. System board connectors derive their URL from the company slug.
+
+Use `POST /api/v1/discovery/sources/{id}/poll` to poll immediately and `GET /api/v1/jobs` to inspect discovered jobs. Send `{"url":"https://…"}` to `POST /api/v1/discovery/manual` for an official hosted posting or a posting with structured job metadata on an enabled career source's host. These dashboard endpoints require a JWT.
+
+`DISCOVERY_POLL_INTERVAL` and `OUTBOX_POLL_INTERVAL` default to 15 minutes and 400 milliseconds, respectively. The official public connectors are documented by their providers. [Greenhouse](https://docs.greenhouse.io/job-board.html), [Lever](https://github.com/lever/postings-api), [Ashby](https://developers.ashbyhq.com/docs/public-job-posting-api)
+
 ## Verification
 
 Create a Python virtual environment, activate it, and run the following from the repository root. On Windows, use `npm.cmd` if PowerShell blocks `npm.ps1`.
@@ -45,6 +53,8 @@ Alternatively, run `make verify` after installing the dependencies.
 Set the development login password in `JOBPILOT_DEV_PASSWORD` and run `python deploy/docker/smoke.py` against the full stack. The smoke test accepts alternate addresses through `JOBPILOT_SMOKE_BACKEND`, `JOBPILOT_SMOKE_WORKER`, and `JOBPILOT_SMOKE_FRONTEND`.
 
 For the candidate integration suite, start the full stack with `-f docker-compose.yml -f deploy/docker/compose.candidate-test.yml`, then run `python deploy/docker/candidate_smoke.py` against a disposable Compose project. The overlay runs a local model fixture so verification needs no external credentials.
+
+Discovery and Streams integration tests use `JOBPILOT_TEST_DATABASE_URL` for a disposable PostgreSQL database and `JOBPILOT_TEST_REDIS_URL` for an isolated Redis database such as `redis://127.0.0.1:6379/7`. Run `go -C backend test -race -v ./internal/discovery ./internal/events` and run `python -m pytest tests/test_streams.py` from `ai-worker`.
 
 Use `docker compose --profile full down` to stop the stack and retain development data.
 

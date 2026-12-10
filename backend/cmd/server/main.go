@@ -15,6 +15,8 @@ import (
 
 	"jobpilot/backend/internal/candidate"
 	"jobpilot/backend/internal/config"
+	"jobpilot/backend/internal/discovery"
+	"jobpilot/backend/internal/events"
 	"jobpilot/backend/internal/platform/aiclient"
 	"jobpilot/backend/internal/platform/auth"
 	"jobpilot/backend/internal/platform/db"
@@ -55,6 +57,19 @@ func run(log *slog.Logger) error {
 	redisOptions.ContextTimeoutEnabled = true
 	cache := redis.NewClient(redisOptions)
 	defer cache.Close()
+	discoveryClient := discovery.NewPublicClient()
+	defer discoveryClient.CloseIdleConnections()
+	jobs, err := discovery.NewService(discovery.NewRepository(pool), discoveryClient, discovery.ProviderURLs{
+		Greenhouse: cfg.GreenhouseURL, Lever: cfg.LeverURL, Ashby: cfg.AshbyURL,
+	}, log)
+	if err != nil {
+		return err
+	}
+	if err := jobs.Seed(startup, cfg.EnableSeedSources); err != nil {
+		return fmt.Errorf("initialize job source registry: %w", err)
+	}
+	go jobs.Schedule(ctx, cfg.DiscoveryPollInterval)
+	go events.NewRelay(pool, cache, log, cfg.OutboxPollInterval).Run(ctx)
 	documents, err := storage.NewLocal(cfg.DocumentRoot)
 	if err != nil {
 		return fmt.Errorf("open document storage: %w", err)
@@ -68,6 +83,7 @@ func run(log *slog.Logger) error {
 	}
 	mux := routes(credentials, pool.Ping, func(ctx context.Context) error { return cache.Ping(ctx).Err() })
 	candidate.NewService(candidate.NewRepository(pool), worker, documents).Register(mux, credentials, log)
+	jobs.Register(mux, credentials)
 	server := &http.Server{
 		Addr: cfg.HTTPAddr, Handler: mux,
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,

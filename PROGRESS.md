@@ -22,7 +22,7 @@ Completed and verified locally on 11 December 2026 in commit `123a171454ebcb22cd
 
 ## Milestone 1 — Candidate profiles and verification
 
-Completed and verified locally on 11 December 2026.
+Completed and verified locally on 11 December 2026 in commit `d8282a7140df8b9e01c7b9e89e164cbae478df02`.
 
 - Migration `000001_init_candidate_domain` introduces eight candidate tables, enforces unique per-candidate versions, and rejects writes to historical snapshots.
 - The [resume contract](docs/contracts/parse_resume.json) backs `POST /internal/v1/parse-resume` with typed Go and Python implementations. The Go worker request is synchronous, token-protected, and timeout-bounded. Python has no database dependencies.
@@ -37,3 +37,21 @@ Completed and verified locally on 11 December 2026.
 - TypeScript, Vitest (3 tests), and the production build passed.
 - The full Docker stack passed the foundation and candidate smoke tests, including DOCX import, invalid-upload handling, CRUD, project ownership, evidence verification, ordered history, and concurrent verification. The stack used a local model fixture to exercise the provider's real HTTP adapter without a service credential.
 - PostgreSQL directly rejected a snapshot update. The migration created eight tables and removed them all on rollback in an isolated database.
+
+## Milestone 2 — Job discovery and transactional outbox
+
+Completed and verified locally on 11 December 2026.
+
+- Migration `000002_discovery_and_outbox` adds the seven discovery and workflow tables. Source references track their own expiration, and a job remembers its prior state when all references expire. An incomplete feed defers expiration.
+- Go polls the official Greenhouse, Lever, and Ashby endpoints plus configured RSS and Atom feeds. The seed registry includes India-based engineering teams and global and remote boards. Seed polling is opt-in. Manual intake uses official board endpoints or structured job metadata on a permitted career host.
+- Dashboard API: sources collection for listing and configuration, on-demand poll, manual URL intake, and `GET /api/v1/jobs`.
+- The [event envelope](docs/contracts/event_envelope.json) and [JD analysis request](docs/contracts/jd_analysis_requested.json) define M2's Go-to-Python boundary. Go stores qualifying jobs, workflow state, and outbox rows together before the relay publishes to Redis.
+- Go and Python Streams wrappers implement consumer groups, lease-based event deduplication, `XAUTOCLAIM` recovery, bounded retries, and atomic forwarding and acknowledgement on the dead-letter path. Redis deduplication retains successfully handled IDs for seven days.
+- Configuration: `GREENHOUSE_API_URL`, `LEVER_API_URL`, `ASHBY_API_URL`, `DISCOVERY_ENABLE_SEEDS`, `DISCOVERY_POLL_INTERVAL`, and `OUTBOX_POLL_INTERVAL`.
+
+### Verification
+
+- Go vet and race-enabled tests, Ruff and all 12 Python tests, TypeScript, Vitest (3 tests), and the production build passed.
+- Real Docker PostgreSQL and Redis verified cross-source deduplication, expiration and reactivation, manual ingestion, outbox publication and duplicate retry, idle recovery, acknowledgement, and dead-letter handling. Connector response fixtures exercised all formats in automated tests.
+- The production connectors also normalized live responses from Stripe's Greenhouse board (728 postings), Palantir's Lever board (309), and Supabase's Ashby board (80).
+- Foundation and candidate smoke tests passed on the rebuilt full Compose stack.

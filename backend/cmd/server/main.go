@@ -1,0 +1,102 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/redis/go-redis/v9"
+
+	"jobpilot/backend/internal/config"
+	"jobpilot/backend/internal/platform/auth"
+	"jobpilot/backend/internal/platform/db"
+	"jobpilot/backend/internal/platform/logger"
+	"jobpilot/backend/internal/platform/storage"
+)
+
+func main() {
+	log := logger.New(os.Stdout)
+	if err := run(log); err != nil {
+		log.Error("server stopped", "error", err.Error())
+		os.Exit(1)
+	}
+}
+
+func run(log *slog.Logger) error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	startup, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	pool, err := db.Connect(startup, cfg.DatabaseURL)
+	if err != nil {
+		return errors.New("PostgreSQL connection failed")
+	}
+	defer pool.Close()
+	if err := db.Migrate(pool.Config().ConnConfig); err != nil {
+		return fmt.Errorf("apply migrations: %w", err)
+	}
+	redisOptions, err := redis.ParseURL(cfg.RedisURL)
+	if err != nil {
+		return errors.New("invalid Redis configuration")
+	}
+	redisOptions.ContextTimeoutEnabled = true
+	cache := redis.NewClient(redisOptions)
+	defer cache.Close()
+	documents, err := storage.NewLocal(cfg.DocumentRoot)
+	if err != nil {
+		return fmt.Errorf("open document storage: %w", err)
+	}
+	defer documents.Close()
+
+	credentials := auth.New(cfg.AuthUsername, cfg.AuthPasswordHash, cfg.JWTSecret, cfg.JWTTTL)
+	server := &http.Server{
+		Addr: cfg.HTTPAddr, Handler: routes(credentials, pool.Ping, func(ctx context.Context) error { return cache.Ping(ctx).Err() }),
+		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
+		WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second,
+	}
+	done := make(chan error, 1)
+	go func() {
+		log.Info("backend listening", "address", cfg.HTTPAddr)
+		done <- server.ListenAndServe()
+	}()
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		return server.Shutdown(shutdown)
+	}
+}
+
+func routes(credentials *auth.Service, pingDB, pingRedis func(context.Context) error) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
+		auth.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
+	mux.HandleFunc("GET /ready", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if pingDB(ctx) != nil || pingRedis(ctx) != nil {
+			auth.WriteJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "unavailable"})
+			return
+		}
+		auth.WriteJSON(w, http.StatusOK, map[string]string{"status": "ready"})
+	})
+	mux.HandleFunc("POST /api/v1/auth/login", credentials.LoginHTTP)
+	mux.Handle("GET /api/v1/auth/me", credentials.Require(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		auth.WriteJSON(w, http.StatusOK, map[string]string{"username": auth.Username(r.Context())})
+	})))
+	return mux
+}

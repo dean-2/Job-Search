@@ -1,0 +1,81 @@
+name: JobPilot CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: go test -race ./...
+
+  ai-worker:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ai-worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: ai-worker/pyproject.toml
+      - run: python -m pip install -e '.[dev]'
+      - run: python -m ruff check .
+      - run: python -m ruff format --check .
+      - run: python -m pytest
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Create isolated local credentials
+        run: |
+          JOBPILOT_DEV_PASSWORD=$(openssl rand -hex 24)
+          printf '::add-mask::%s\n' "$JOBPILOT_DEV_PASSWORD"
+          export JOBPILOT_DEV_PASSWORD
+          go -C backend run ./cmd/dev-env -output ../.env
+          printf 'JOBPILOT_DEV_PASSWORD=%s\n' "$JOBPILOT_DEV_PASSWORD" >> "$GITHUB_ENV"
+      - run: docker compose up -d --wait --wait-timeout 120
+      - run: docker compose --profile full up -d --build --wait --wait-timeout 120
+      - run: python3 deploy/docker/smoke.py
+      - name: Show service logs on failure
+        if: failure()
+        run: docker compose --profile full logs
+      - name: Remove ephemeral containers and volumes
+        if: always()
+        run: docker compose --profile full down -v

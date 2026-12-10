@@ -1,11 +1,34 @@
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, HttpUrl, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(hide_input_in_errors=True)
+    model_config = SettingsConfigDict(hide_input_in_errors=True, env_ignore_empty=True)
 
     internal_token: SecretStr = Field(validation_alias="AI_WORKER_INTERNAL_TOKEN")
+    llm_endpoint: HttpUrl | None = None
+    llm_api_key: SecretStr | None = None
+    llm_extraction_model: str = ""
+    llm_generation_model: str = ""
+    llm_timeout_seconds: float = Field(default=20, ge=1, le=110)
+
+    @model_validator(mode="after")
+    def validate_provider(self):
+        if self.llm_endpoint is None:
+            if (
+                self.llm_extraction_model
+                or self.llm_generation_model
+                or self.llm_api_key
+            ):
+                raise ValueError("LLM_ENDPOINT is required for model configuration")
+            return self
+        if not self.llm_extraction_model.strip():
+            raise ValueError("LLM_EXTRACTION_MODEL is required with LLM_ENDPOINT")
+        if self.llm_endpoint.username or self.llm_endpoint.password:
+            raise ValueError("LLM_ENDPOINT must not contain credentials")
+        if self.llm_api_key and self.llm_endpoint.scheme != "https":
+            raise ValueError("A model endpoint with an API key must use HTTPS")
+        return self
 
     @field_validator("internal_token")
     @classmethod

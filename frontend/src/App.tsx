@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError, currentUser, health, login } from './api/client'
+import type { Session } from './api/client'
+import { Candidates } from './features/candidate/Candidates'
 
 type Connection = 'checking' | 'connected' | 'unreachable'
 
 export function App() {
   const [connection, setConnection] = useState<Connection>('checking')
   const [healthCheck, setHealthCheck] = useState(0)
-  const [account, setAccount] = useState<{ username: string; expiresAt: number }>()
+  const [account, setAccount] = useState<{ username: string; expiresAt: number; session: Session }>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -40,7 +42,7 @@ export function App() {
     try {
       const session = await login(String(values.get('username')), String(values.get('password')))
       const expiresAt = Date.now() + session.expires_in * 1000
-      setAccount({ username: await currentUser(session), expiresAt })
+      setAccount({ username: await currentUser(session), expiresAt, session })
       form.reset()
     } catch (reason) {
       setError(reason instanceof ApiError && reason.status === 401
@@ -52,7 +54,7 @@ export function App() {
   }
 
   return (
-    <main className="shell">
+    <main className={account ? 'shell workspace' : 'shell'}>
       <header className="brand">
         <span className="brand-mark" aria-hidden="true">J</span>
         <span>JobPilot</span>
@@ -76,6 +78,7 @@ export function App() {
           </>
         )}
       </section>
+      {account && <Candidates session={account.session} />}
       <footer className="status">
         <p role="status"><span className={`dot ${connection}`} /> Backend {connection}</p>
         {connection === 'unreachable' && (

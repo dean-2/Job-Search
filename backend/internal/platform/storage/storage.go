@@ -13,6 +13,7 @@ var ErrInvalidKey = errors.New("invalid document key")
 type DocumentStorage interface {
 	Put(key string, content io.Reader) error
 	Open(key string) (io.ReadCloser, error)
+	Delete(key string) error
 }
 
 type Local struct {
@@ -32,6 +33,13 @@ func NewLocal(directory string) (*Local, error) {
 
 func (local *Local) Close() error {
 	return local.root.Close()
+}
+
+func (local *Local) Delete(key string) error {
+	if !validKey(key) {
+		return ErrInvalidKey
+	}
+	return local.root.Remove(key)
 }
 
 func validKey(key string) bool {

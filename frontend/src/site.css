@@ -28,3 +28,20 @@ button:disabled { background: #52685d; cursor: wait; }
 .dot.unreachable { background: #ae3340; }
 .retry { background: transparent; color: #245b46; padding: .2rem .4rem; }
 .retry:hover { background: #e3eee8; }
+.workspace { width: min(100% - 2rem, 53rem); margin-top: clamp(1.5rem, 6vh, 4rem); }
+.candidate > section { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid #d9e2da; }
+.candidate h2, .candidate h3 { margin: 0 0 .65rem; }
+.candidate h4 { margin: .9rem 0 .35rem; }
+.candidate fieldset { display: grid; gap: .8rem; padding: 0; margin: 0; min-width: 0; border: 0; }
+.candidate textarea, .candidate select { padding: .6rem .75rem; border: 1px solid #899a90; border-radius: .4rem; font: inherit; }
+.candidate textarea { min-height: 4rem; resize: vertical; }
+.candidate input[type="checkbox"] { width: auto; justify-self: start; }
+.candidate pre { overflow: auto; max-height: 28rem; padding: 1rem; background: #f7f8f5; border-radius: .4rem; }
+.candidate ul { display: grid; gap: .4rem; padding-left: 1.2rem; }
+.editor-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; }
+.record-editor { margin-top: .5rem; border: 1px solid #d9e2da; border-radius: .4rem; padding: .65rem .8rem; }
+.record-editor summary { cursor: pointer; font-weight: 650; }
+.record-editor form { margin-top: .8rem; }
+.project { padding: .4rem 0 .6rem .8rem; border-left: 2px solid #d9e2da; margin-top: .7rem; }
+.secondary { background: white; color: #245b46; border-color: #899a90; }
+.secondary:hover { background: #e3eee8; }

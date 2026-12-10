@@ -1,0 +1,435 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "POST /internal/v1/parse-resume",
+  "description": "Send request JSON with the internal bearer token. A 200 response contains extracted draft data. Strings absent from the document are empty, unknown dates are null, and absent collections are empty. Dates use ISO 8601 full-date. The worker supplies no database or verification identifiers.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/request"
+    },
+    {
+      "$ref": "#/$defs/response"
+    }
+  ],
+  "$defs": {
+    "candidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "full_name",
+        "email",
+        "phone",
+        "location",
+        "links",
+        "summary",
+        "target_roles"
+      ],
+      "properties": {
+        "full_name": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "maxItems": 25
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 5000
+        },
+        "target_roles": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "maxItems": 25
+        }
+      }
+    },
+    "education": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "institution",
+        "degree",
+        "field_of_study",
+        "start_date",
+        "end_date",
+        "gpa",
+        "highlights"
+      ],
+      "properties": {
+        "institution": {
+          "type": "string",
+          "maxLength": 250
+        },
+        "degree": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "field_of_study": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "start_date": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "end_date": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "gpa": {
+          "type": "string",
+          "maxLength": 50
+        },
+        "highlights": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 1500
+          },
+          "maxItems": 30
+        }
+      }
+    },
+    "skill": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "category",
+        "proficiency"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "proficiency": {
+          "type": "string",
+          "maxLength": 120
+        }
+      }
+    },
+    "experience": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "organization",
+        "role",
+        "location",
+        "employment_type",
+        "start_date",
+        "end_date",
+        "is_current",
+        "highlights",
+        "technologies"
+      ],
+      "properties": {
+        "organization": {
+          "type": "string",
+          "maxLength": 250
+        },
+        "role": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "employment_type": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "start_date": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "end_date": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "is_current": {
+          "type": "boolean"
+        },
+        "highlights": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 1500
+          },
+          "maxItems": 30
+        },
+        "technologies": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "maxItems": 50
+        }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "claim_text",
+        "metric_value",
+        "evidence_type"
+      ],
+      "properties": {
+        "claim_text": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "metric_value": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "evidence_type": {
+          "type": "string",
+          "maxLength": 120
+        }
+      }
+    },
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "tagline",
+        "repo_url",
+        "live_url",
+        "start_date",
+        "end_date",
+        "technologies",
+        "summary",
+        "evidence"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxLength": 250
+        },
+        "tagline": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "repo_url": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "live_url": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "start_date": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "end_date": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "technologies": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "maxItems": 50
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 5000
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidence"
+          },
+          "maxItems": 30
+        }
+      }
+    },
+    "achievement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "issuer",
+        "achieved_at",
+        "description",
+        "proof_url"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxLength": 250
+        },
+        "issuer": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "achieved_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "proof_url": {
+          "type": "string",
+          "maxLength": 2048
+        }
+      }
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "media_type",
+        "content_base64"
+      ],
+      "properties": {
+        "media_type": {
+          "enum": [
+            "application/pdf",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          ]
+        },
+        "content_base64": {
+          "type": "string",
+          "contentEncoding": "base64",
+          "minLength": 4,
+          "maxLength": 6990508
+        }
+      }
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "candidate",
+        "education",
+        "skills",
+        "experiences",
+        "projects",
+        "achievements"
+      ],
+      "properties": {
+        "candidate": {
+          "$ref": "#/$defs/candidate"
+        },
+        "education": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/education"
+          },
+          "maxItems": 100
+        },
+        "skills": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/skill"
+          },
+          "maxItems": 100
+        },
+        "experiences": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/experience"
+          },
+          "maxItems": 100
+        },
+        "projects": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/project"
+          },
+          "maxItems": 100
+        },
+        "achievements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/achievement"
+          },
+          "maxItems": 100
+        }
+      }
+    }
+  }
+}

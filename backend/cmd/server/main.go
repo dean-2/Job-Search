@@ -13,7 +13,9 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
+	"jobpilot/backend/internal/candidate"
 	"jobpilot/backend/internal/config"
+	"jobpilot/backend/internal/platform/aiclient"
 	"jobpilot/backend/internal/platform/auth"
 	"jobpilot/backend/internal/platform/db"
 	"jobpilot/backend/internal/platform/logger"
@@ -60,10 +62,16 @@ func run(log *slog.Logger) error {
 	defer documents.Close()
 
 	credentials := auth.New(cfg.AuthUsername, cfg.AuthPasswordHash, cfg.JWTSecret, cfg.JWTTTL)
+	worker, err := aiclient.New(cfg.AIWorkerURL, cfg.AIWorkerToken, cfg.AIWorkerTimeout)
+	if err != nil {
+		return err
+	}
+	mux := routes(credentials, pool.Ping, func(ctx context.Context) error { return cache.Ping(ctx).Err() })
+	candidate.NewService(candidate.NewRepository(pool), worker, documents).Register(mux, credentials, log)
 	server := &http.Server{
-		Addr: cfg.HTTPAddr, Handler: routes(credentials, pool.Ping, func(ctx context.Context) error { return cache.Ping(ctx).Err() }),
+		Addr: cfg.HTTPAddr, Handler: mux,
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
-		WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second,
+		WriteTimeout: cfg.AIWorkerTimeout + 15*time.Second, IdleTimeout: 60 * time.Second,
 	}
 	done := make(chan error, 1)
 	go func() {
@@ -80,7 +88,7 @@ func run(log *slog.Logger) error {
 	}
 }
 
-func routes(credentials *auth.Service, pingDB, pingRedis func(context.Context) error) http.Handler {
+func routes(credentials *auth.Service, pingDB, pingRedis func(context.Context) error) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		auth.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})

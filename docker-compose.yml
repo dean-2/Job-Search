@@ -45,6 +45,9 @@ services:
       AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:-}
       JWT_TTL: ${JWT_TTL:-30m}
       DOCUMENT_ROOT: /documents
+      AI_WORKER_URL: http://ai-worker:8000
+      AI_WORKER_INTERNAL_TOKEN: ${AI_WORKER_INTERNAL_TOKEN:-}
+      AI_WORKER_TIMEOUT: ${AI_WORKER_TIMEOUT:-30s}
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
     volumes:
@@ -63,6 +66,11 @@ services:
     build: ./ai-worker
     environment:
       AI_WORKER_INTERNAL_TOKEN: ${AI_WORKER_INTERNAL_TOKEN:-}
+      LLM_ENDPOINT: ${LLM_ENDPOINT:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_EXTRACTION_MODEL: ${LLM_EXTRACTION_MODEL:-}
+      LLM_GENERATION_MODEL: ${LLM_GENERATION_MODEL:-}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-20}
     ports:
       - "127.0.0.1:${AI_WORKER_PORT:-8000}:8000"
     healthcheck:

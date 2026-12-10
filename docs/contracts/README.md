@@ -1,3 +1,11 @@
 # Go and Python contracts
 
-This directory holds the JSON schemas for cross-language HTTP and Redis Streams messages. The first contract arrives in Milestone 1 with the synchronous resume parser.
+The [resume extraction contract](parse_resume.json) defines JSON for `POST /internal/v1/parse-resume`. Go sends a document over bounded HTTP with the shared worker bearer token and accepts a typed, unverified draft. The worker returns HTTP 422 for invalid input or unreadable documents, 502 for model errors or invalid model output, and 503 when no extraction model is configured.
+
+The browser sends a JWT to Go under `/api/v1/candidates`.
+
+- Create and list candidates on the collection. Get, replace, or delete a candidate at `/{candidate}`. A candidate with verified history cannot be deleted.
+- List and create draft children at `/{candidate}/{collection}`. Use `/{candidate}/{collection}/{id}` to get, replace, or delete an item. The collections are `education`, `skills`, `experiences`, `projects`, and `achievements`.
+- Manage project evidence at `/{candidate}/projects/{project}/evidence` and its item routes.
+- Retrieve the aggregate, editable draft at `GET /{candidate}/draft`. Upload one multipart `file` field at `POST /{candidate}/resume` to replace the draft. A successful upload returns the draft and its stored document key.
+- Use `POST /{candidate}/verify` to create a verified snapshot. List version metadata at `GET /{candidate}/versions`, or fetch one snapshot at `GET /{candidate}/versions/{version}`.

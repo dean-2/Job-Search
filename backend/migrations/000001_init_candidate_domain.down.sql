@@ -1,0 +1,10 @@
+ALTER TABLE candidates DROP CONSTRAINT fk_candidates_active_profile;
+DROP TABLE candidate_profile_versions;
+DROP FUNCTION prevent_candidate_version_change();
+DROP TABLE achievements;
+DROP TABLE project_evidence;
+DROP TABLE projects;
+DROP TABLE experiences;
+DROP TABLE skills;
+DROP TABLE education;
+DROP TABLE candidates;

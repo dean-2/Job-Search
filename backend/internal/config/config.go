@@ -22,6 +22,9 @@ type Config struct {
 	AuthPasswordHash string
 	JWTSecret        []byte
 	JWTTTL           time.Duration
+	AIWorkerURL      string
+	AIWorkerToken    string
+	AIWorkerTimeout  time.Duration
 }
 
 func Load() (Config, error) {
@@ -38,6 +41,9 @@ func load(get func(string) string) (Config, error) {
 		AuthPasswordHash: get("AUTH_PASSWORD_HASH"),
 		JWTSecret:        []byte(get("AUTH_JWT_SECRET")),
 		JWTTTL:           30 * time.Minute,
+		AIWorkerURL:      get("AI_WORKER_URL"),
+		AIWorkerToken:    get("AI_WORKER_INTERNAL_TOKEN"),
+		AIWorkerTimeout:  30 * time.Second,
 	}
 	if cfg.HTTPAddr == "" {
 		cfg.HTTPAddr = "127.0.0.1:8080"
@@ -67,6 +73,13 @@ func load(get func(string) string) (Config, error) {
 	}
 	if len(cfg.JWTSecret) < 32 {
 		return Config{}, errors.New("AUTH_JWT_SECRET must be at least 32 bytes")
+	}
+	if value := get("AI_WORKER_TIMEOUT"); value != "" {
+		timeout, err := time.ParseDuration(value)
+		if err != nil || timeout < time.Second || timeout > 120*time.Second {
+			return Config{}, errors.New("AI_WORKER_TIMEOUT must be a duration from 1s to 120s")
+		}
+		cfg.AIWorkerTimeout = timeout
 	}
 	if value := get("JWT_TTL"); value != "" {
 		ttl, err := time.ParseDuration(value)

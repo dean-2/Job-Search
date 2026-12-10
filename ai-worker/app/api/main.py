@@ -1,15 +1,47 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from secrets import compare_digest
 
+import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from app.api.resume import router as resume_router
 from app.core.config import Settings
+from app.llm.router import ChatCompletionsProvider, Router
+from app.parser.service import ResumeParser
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, parser: ResumeParser | None = None
+) -> FastAPI:
     settings = settings if settings is not None else Settings()
     expected = settings.internal_token.get_secret_value().encode("ascii")
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        app.state.resume_parser = parser
+        if parser is not None or settings.llm_endpoint is None:
+            yield
+            return
+        async with httpx.AsyncClient(
+            timeout=settings.llm_timeout_seconds,
+            follow_redirects=False,
+        ) as client:
+            provider = ChatCompletionsProvider(
+                client, str(settings.llm_endpoint), settings.llm_api_key
+            )
+            app.state.resume_parser = ResumeParser(
+                Router(
+                    provider,
+                    settings.llm_extraction_model,
+                    settings.llm_generation_model,
+                )
+            )
+            yield
+
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    app.include_router(resume_router)
 
     @app.middleware("http")
     async def require_internal_token(request: Request, call_next):

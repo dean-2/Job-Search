@@ -2,7 +2,7 @@
 
 ## Milestone 0 — Development foundation
 
-Completed and verified locally on 11 December 2026.
+Completed and verified locally on 11 December 2026 in commit `123a171454ebcb22cd12d3efa83f84b28036e39d`.
 
 - Go routes: `GET /health`, `GET /ready`, `POST /api/v1/auth/login`, and `GET /api/v1/auth/me` (JWT required).
 - Worker routes: `GET /health`. Other paths require the internal bearer token.
@@ -19,3 +19,21 @@ Completed and verified locally on 11 December 2026.
 - `python deploy/docker/smoke.py` passed against the full stack. Verified Go and Python liveness, PostgreSQL and Redis readiness, the frontend proxy, JWT issuance, and the rejection of unauthenticated requests. After a live Redis stop, readiness returned HTTP 503 while liveness returned HTTP 200. Readiness returned HTTP 200 again after Redis restarted.
 - Verified the PostgreSQL public schema had zero tables and Redis used append-only persistence with `noeviction`.
 - The GitHub Actions workflow is present. Its hosted run is pending a remote push.
+
+## Milestone 1 — Candidate profiles and verification
+
+Completed and verified locally on 11 December 2026.
+
+- Migration `000001_init_candidate_domain` introduces eight candidate tables, enforces unique per-candidate versions, and rejects writes to historical snapshots.
+- The [resume contract](docs/contracts/parse_resume.json) backs `POST /internal/v1/parse-resume` with typed Go and Python implementations. The Go worker request is synchronous, token-protected, and timeout-bounded. Python has no database dependencies.
+- The [candidate API](docs/contracts/README.md) provides drafts, normalized record CRUD, resume upload, Save & Verify, and immutable version history. Upload replaces the draft while preserving verified versions. Verification requires the candidate's full name and valid email. Project evidence enters snapshots only after explicit verification.
+- The browser supports profile creation and selection, document import, editing, verification, and access to version history.
+- Added configuration for `AI_WORKER_URL`, `AI_WORKER_TIMEOUT`, `LLM_ENDPOINT`, `LLM_API_KEY`, `LLM_EXTRACTION_MODEL`, `LLM_GENERATION_MODEL`, and `LLM_TIMEOUT_SECONDS`.
+
+### Verification
+
+- Go vet and race tests passed, including strict response validation, bearer authentication, and HTTP timeout tests.
+- Ruff lint and format checks passed. All 10 Python tests passed, including real PDF text extraction and model output validation. Starlette emitted its existing test-client deprecation warning.
+- TypeScript, Vitest (3 tests), and the production build passed.
+- The full Docker stack passed the foundation and candidate smoke tests, including DOCX import, invalid-upload handling, CRUD, project ownership, evidence verification, ordered history, and concurrent verification. The stack used a local model fixture to exercise the provider's real HTTP adapter without a service credential.
+- PostgreSQL directly rejected a snapshot update. The migration created eight tables and removed them all on rollback in an isolated database.

@@ -71,11 +71,12 @@ jobs:
           go -C backend run ./cmd/dev-env -output ../.env
           printf 'JOBPILOT_DEV_PASSWORD=%s\n' "$JOBPILOT_DEV_PASSWORD" >> "$GITHUB_ENV"
       - run: docker compose up -d --wait --wait-timeout 120
-      - run: docker compose --profile full up -d --build --wait --wait-timeout 120
+      - run: docker compose -f docker-compose.yml -f deploy/docker/compose.candidate-test.yml --profile full up -d --build --wait --wait-timeout 120
       - run: python3 deploy/docker/smoke.py
+      - run: python3 deploy/docker/candidate_smoke.py
       - name: Show service logs on failure
         if: failure()
-        run: docker compose --profile full logs
+        run: docker compose -f docker-compose.yml -f deploy/docker/compose.candidate-test.yml --profile full logs
       - name: Remove ephemeral containers and volumes
         if: always()
-        run: docker compose --profile full down -v
+        run: docker compose -f docker-compose.yml -f deploy/docker/compose.candidate-test.yml --profile full down -v

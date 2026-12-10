@@ -3,6 +3,7 @@ services:
     environment:
       LLM_ENDPOINT: http://candidate-test-provider:8081/v1/chat/completions
       LLM_EXTRACTION_MODEL: fixture-extraction
+      LLM_GENERATION_MODEL: fixture-generation
       LLM_API_KEY: ""
     depends_on:
       candidate-test-provider:

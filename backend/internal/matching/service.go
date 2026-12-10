@@ -6,12 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/redis/go-redis/v9"
 
 	"jobpilot/backend/internal/events"
 	"jobpilot/backend/internal/platform/db"
@@ -26,35 +24,22 @@ type Service struct {
 	pool      *pgxpool.Pool
 	log       *slog.Logger
 	threshold float64
+	onMatch   func(context.Context, pgx.Tx, VerifiedMatch) error
+}
+
+type VerifiedMatch struct {
+	Candidate, Version     string
+	Snapshot, Requirements json.RawMessage
+	Job                    Job
+	Score                  Scores
+}
+
+func (service *Service) SetMatchObserver(observer func(context.Context, pgx.Tx, VerifiedMatch) error) {
+	service.onMatch = observer
 }
 
 func NewService(pool *pgxpool.Pool, threshold float64, log *slog.Logger) *Service {
 	return &Service{pool: pool, threshold: threshold, log: log}
-}
-
-func (service *Service) Run(ctx context.Context, cache *redis.Client) {
-	name, err := os.Hostname()
-	if err != nil || name == "" {
-		name = "go"
-	}
-	group := events.DefaultConsumerConfig(events.Results, "jobpilot-go", name)
-	consumer, err := events.NewConsumer(cache, group)
-	if err != nil {
-		service.log.Error("configure JD result consumer", "error", err)
-		return
-	}
-	for ctx.Err() == nil {
-		if err := consumer.Run(ctx, service.Handle); err != nil && ctx.Err() == nil {
-			service.log.Warn("JD results stream interrupted", "error", err)
-		}
-		timer := time.NewTimer(time.Second)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return
-		case <-timer.C:
-		}
-	}
 }
 
 func (service *Service) Handle(ctx context.Context, envelope events.Envelope) error {
@@ -163,5 +148,15 @@ func (service *Service) saveMatch(ctx context.Context, tx pgx.Tx, record storedP
 		return nil, fmt.Errorf("invalid verified profile snapshot: %w", err)
 	}
 	score := Score(profile, job, req, at, service.threshold)
-	return putMatch(ctx, tx, record, job.ID, score)
+	saved, err := putMatch(ctx, tx, record, job.ID, score)
+	if err != nil || service.onMatch == nil || !score.Explanation.Qualifies {
+		return saved, err
+	}
+	requirements, err := json.Marshal(req)
+	if err != nil {
+		return nil, err
+	}
+	return saved, service.onMatch(ctx, tx, VerifiedMatch{
+		Candidate: record.Candidate, Version: record.Version, Snapshot: record.Snapshot, Requirements: requirements, Job: job, Score: score,
+	})
 }

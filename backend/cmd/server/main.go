@@ -23,6 +23,7 @@ import (
 	"jobpilot/backend/internal/platform/db"
 	"jobpilot/backend/internal/platform/logger"
 	"jobpilot/backend/internal/platform/storage"
+	"jobpilot/backend/internal/resume"
 )
 
 func main() {
@@ -70,7 +71,6 @@ func run(log *slog.Logger) error {
 		return fmt.Errorf("initialize job source registry: %w", err)
 	}
 	go jobs.Schedule(ctx, cfg.DiscoveryPollInterval)
-	go events.NewRelay(pool, cache, log, cfg.OutboxPollInterval).Run(ctx)
 	documents, err := storage.NewLocal(cfg.DocumentRoot)
 	if err != nil {
 		return fmt.Errorf("open document storage: %w", err)
@@ -86,8 +86,21 @@ func run(log *slog.Logger) error {
 	candidate.NewService(candidate.NewRepository(pool), worker, documents).Register(mux, credentials, log)
 	jobs.Register(mux, credentials)
 	matches := matching.NewService(pool, cfg.ResumeMatchThreshold, log)
+	resumes := resume.New(pool, documents, log)
+	matches.SetMatchObserver(resumes.OnMatch)
 	matches.Register(mux, credentials)
-	go matches.Run(ctx, cache)
+	resumes.Register(mux, credentials)
+	relay := events.NewRelay(pool, cache, log, cfg.OutboxPollInterval)
+	relay.SetDeliveryObserver(resumes.OnPublish)
+	go relay.Run(ctx)
+	go events.RunResults(ctx, cache, log, func(ctx context.Context, envelope events.Envelope) error {
+		switch envelope.EventType {
+		case events.ResumeGenerated, events.ResumeFailed:
+			return resumes.Handle(ctx, envelope)
+		default:
+			return matches.Handle(ctx, envelope)
+		}
+	})
 	server := &http.Server{
 		Addr: cfg.HTTPAddr, Handler: mux,
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,

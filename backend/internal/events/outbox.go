@@ -14,10 +14,15 @@ import (
 )
 
 type Relay struct {
-	pool     *pgxpool.Pool
-	cache    *redis.Client
-	log      *slog.Logger
-	interval time.Duration
+	pool      *pgxpool.Pool
+	cache     *redis.Client
+	log       *slog.Logger
+	interval  time.Duration
+	onPublish func(context.Context, pgx.Tx, Envelope) error
+}
+
+func (relay *Relay) SetDeliveryObserver(observer func(context.Context, pgx.Tx, Envelope) error) {
+	relay.onPublish = observer
 }
 
 func NewRelay(pool *pgxpool.Pool, cache *redis.Client, log *slog.Logger, interval time.Duration) *Relay {
@@ -59,6 +64,11 @@ func (relay *Relay) DeliverOne(ctx context.Context) (bool, error) {
 		defer cancel()
 		if _, err := Publish(delivery, relay.cache, stream, event); err != nil {
 			return err
+		}
+		if relay.onPublish != nil {
+			if err := relay.onPublish(ctx, tx, event); err != nil {
+				return err
+			}
 		}
 		_, err = tx.Exec(ctx, "UPDATE outbox_events SET published_at=clock_timestamp() WHERE id=$1", id)
 		delivered = err == nil

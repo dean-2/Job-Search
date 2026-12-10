@@ -74,11 +74,17 @@ services:
     environment:
       AI_WORKER_INTERNAL_TOKEN: ${AI_WORKER_INTERNAL_TOKEN:-}
       REDIS_URL: redis://redis:6379/0
+      DOCUMENT_ROOT: /documents
       LLM_ENDPOINT: ${LLM_ENDPOINT:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_EXTRACTION_MODEL: ${LLM_EXTRACTION_MODEL:-}
       LLM_GENERATION_MODEL: ${LLM_GENERATION_MODEL:-}
       LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-20}
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    volumes:
+      - documents:/documents
     ports:
       - "127.0.0.1:${AI_WORKER_PORT:-8000}:8000"
     healthcheck:

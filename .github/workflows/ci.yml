@@ -89,7 +89,7 @@ jobs:
       - run: docker compose -f docker-compose.yml -f deploy/docker/compose.candidate-test.yml --profile full up -d --build --wait --wait-timeout 120
       - run: python3 deploy/docker/smoke.py
       - run: python3 deploy/docker/candidate_smoke.py
-      - name: Verify JD analysis and matching in the full stack
+      - name: Verify job matching and Resume Studio in the full stack
         run: |
           . ./.env
           export JOBPILOT_TEST_FULL_DATABASE_URL="postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@127.0.0.1:5432/${POSTGRES_DB}?sslmode=disable"

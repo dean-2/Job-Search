@@ -94,14 +94,14 @@ class TestModelEndpoint(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         document = json.loads(body["messages"][1]["content"])
         posting = document.get("job")
-        if (
-            self.path != "/v1/chat/completions"
-            or body["model"] != "fixture-extraction"
-            or body["response_format"] != {"type": "json_object"}
-        ):
+        if self.path != "/v1/chat/completions" or body["response_format"] != {
+            "type": "json_object"
+        }:
             self.send_json(422, {"error": "unexpected test fixture request"})
             return
-        if posting and "JOBPILOT MATCH FIXTURE" in posting["description"]:
+        if body["model"] == "fixture-generation" and "verified_claims" in document:
+            extracted = resume_fixture(document)
+        elif posting and "JOBPILOT MATCH FIXTURE" in posting["description"]:
             extracted = jd_fixture(posting)
         elif document.get("resume_text") == TEXT:
             extracted = model_fixture()
@@ -127,6 +127,30 @@ class TestModelEndpoint(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
+
+
+def resume_fixture(document):
+    claims = document["verified_claims"]
+    long = [claim for claim in claims if len(claim["claim_text"]) > 400]
+    if long and not document["previous_validation_failure"]:
+        selected = [long[0]]
+    else:
+        selected = sorted(
+            (claim for claim in claims if len(claim["claim_text"]) <= 400),
+            key=lambda claim: (
+                claim["section"] != "projects",
+                claim["section"] != "skills",
+                claim["index"],
+            ),
+        )[: min(6, document["max_bullets"])]
+    bullets = [
+        {"index": claim["index"], "claim_text": claim["claim_text"]}
+        for claim in selected
+    ]
+    return {
+        "bullets": bullets,
+        "letter_bullets": bullets[:2] if document["cover_letter"] else [],
+    }
 
 
 def upload(base, token, content, status):

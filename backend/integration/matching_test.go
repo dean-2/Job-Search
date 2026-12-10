@@ -124,6 +124,7 @@ func TestMatchingFullStack(t *testing.T) {
 		"full_name": "Integration Candidate", "email": "integration@example.test",
 		"summary":      "Backend Engineer Internship Build Go API PostgreSQL services.",
 		"target_roles": []string{"Backend Development"},
+		"links":        []string{"https://example.test/portfolio"},
 	}, 201, &candidate)
 	profilePath := candidates + "/" + candidate.ID
 	for _, skill := range []string{"Golang", "Postgres"} {
@@ -133,7 +134,10 @@ func TestMatchingFullStack(t *testing.T) {
 		"title": "Go API", "summary": "Build Go API PostgreSQL services.", "technologies": []string{"Go", "PostgreSQL"},
 	}, 201, &project)
 	call(t, ctx, app, "POST", profilePath+"/projects/"+project.ID+"/evidence", map[string]any{
-		"claim_text": "Built a Go API with PostgreSQL", "verified": true,
+		"claim_text": "Built a Go API with PostgreSQL & tests_100%", "verified": true,
+	}, 201, nil)
+	call(t, ctx, app, "POST", profilePath+"/projects/"+project.ID+"/evidence", map[string]any{
+		"claim_text": strings.Repeat("X", 500), "verified": true,
 	}, 201, nil)
 	call(t, ctx, app, "POST", profilePath+"/verify", nil, 201, &profile)
 	pool, err := db.Connect(ctx, dsn)
@@ -205,5 +209,99 @@ func TestMatchingFullStack(t *testing.T) {
 	call(t, ctx, app, "GET", path+"?profile_version_id="+profile.ID, nil, 200, &historical)
 	if historical.Match.ID != qualified.Match.ID || historical.Match.Profile != profile.ID {
 		t.Fatal("historical match reference changed")
+	}
+	verifyResumeStudio(t, ctx, app, candidate.ID, profile.ID, qualified.Job.ID, blocked.Job.ID)
+}
+
+type storedResume struct {
+	ID        string  `json:"id"`
+	Profile   string  `json:"profile_version_id"`
+	Status    string  `json:"status"`
+	Pages     int     `json:"page_count"`
+	Overfull  float64 `json:"overfull_hbox_max_pt"`
+	Attempts  int     `json:"attempt_count"`
+	Automatic *string `json:"automatic_key"`
+	Claims    []struct {
+		Verified bool   `json:"verified"`
+		Text     string `json:"claim_text"`
+		Type     string `json:"evidence_source_type"`
+	} `json:"claims"`
+	Cover *struct {
+		Content string `json:"content"`
+	} `json:"cover_letter"`
+}
+
+func verifyResumeStudio(t *testing.T, ctx context.Context, app stack, candidate, profile, job, blocked string) {
+	t.Helper()
+	root := "/api/v1/resumes"
+	list := root + "?candidate_id=" + candidate + "&job_id="
+	var rejected []storedResume
+	call(t, ctx, app, "GET", list+blocked, nil, 200, &rejected)
+	if len(rejected) != 0 {
+		t.Fatal("ineligible role automatically requested a resume")
+	}
+	var resumes []storedResume
+	call(t, ctx, app, "GET", list+job, nil, 200, &resumes)
+	automatic := ""
+	for _, item := range resumes {
+		if item.Profile == profile && item.Automatic != nil {
+			if automatic != "" {
+				t.Fatal("duplicate automatic resume")
+			}
+			automatic = item.ID
+		}
+	}
+	if automatic == "" {
+		t.Fatal("qualifying job did not automatically request a resume")
+	}
+	saved := waitResume(t, ctx, app, root+"/"+automatic)
+	if saved.Pages != 1 || saved.Overfull > 10 || saved.Attempts != 2 {
+		t.Fatalf("automatic PDF did not recover from overflow: %+v", saved)
+	}
+	traceable := false
+	for _, claim := range saved.Claims {
+		if !claim.Verified {
+			t.Fatal("stored an unverified resume claim")
+		}
+		traceable = traceable || (claim.Type == "project_evidence" && strings.Contains(claim.Text, "tests_100%"))
+	}
+	if !traceable {
+		t.Fatalf("PDF claims omitted the selected verified evidence: %+v", saved.Claims)
+	}
+	pdfStatus, pdf, err := app.request(ctx, "GET", root+"/"+automatic+"/pdf", nil)
+	if err != nil || pdfStatus != 200 || !bytes.HasPrefix(pdf, []byte("%PDF-")) {
+		t.Fatalf("PDF download failed: %d: %v", pdfStatus, err)
+	}
+	texStatus, tex, err := app.request(ctx, "GET", root+"/"+automatic+"/tex", nil)
+	if err != nil || texStatus != 200 || !bytes.Contains(tex, []byte(`\& tests\_100\%`)) {
+		t.Fatalf("TeX download failed or omitted escaped evidence: %d: %v", texStatus, err)
+	}
+	var requested entity
+	call(t, ctx, app, "POST", root, map[string]any{
+		"candidate_id": candidate, "job_id": job, "profile_version_id": profile, "cover_letter": true,
+	}, 202, &requested)
+	manual := waitResume(t, ctx, app, root+"/"+requested.ID)
+	if manual.Cover == nil || !strings.Contains(manual.Cover.Content, "Dear Hiring Team,") {
+		t.Fatal("manual generation omitted its verified cover letter")
+	}
+}
+
+func waitResume(t *testing.T, ctx context.Context, app stack, path string) storedResume {
+	t.Helper()
+	for {
+		var item storedResume
+		call(t, ctx, app, "GET", path, nil, 200, &item)
+		switch item.Status {
+		case "ready":
+			return item
+		case "manual_review", "validation_failed":
+			_, detail, _ := app.request(ctx, "GET", path, nil)
+			t.Fatalf("unexpected resume validation failure: %s", detail)
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("resume did not finish: %+v", item)
+		case <-time.After(250 * time.Millisecond):
+		}
 	}
 }

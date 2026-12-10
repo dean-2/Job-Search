@@ -17,3 +17,5 @@ Each cross-language message has a JSON `event` field with the [event envelope](e
 The dead-letter stream is `stream:ai:dlq`. Its entries record the original `source_stream`, `consumer_group`, `message_id`, `reason`, `event`, and `delivery_count`. The Go and Python consumers preserve idempotency by event ID for seven days in Redis. SQL workflows also use durable idempotency keys.
 
 Python publishes `jd.analyzed` and `jd.analysis_failed` to `stream:ai:results`. Each result preserves the request's aggregate and correlation identifiers. Go verifies those identifiers against its workflow before committing a result. [JD analysis event schemas](jd_analysis_events.json)
+
+Go publishes `resume.generation_requested` with the immutable snapshot, structured job requirements, and a verified evidence catalog. Python returns `resume.generated` with validated artifact keys and exact evidence references, or `resume.validation_failed` with the final validation report. The resume ID is the aggregate ID. [Resume generation event schemas](resume_generation_events.json)

@@ -1,9 +1,15 @@
 FROM python:3.11-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
-RUN groupadd -r -g 10001 jobpilot && useradd -r -u 10001 -g 10001 -M jobpilot
+RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources \
+    && apt-get update \
+    && apt-get install --no-install-recommends -y texlive-latex-recommended lmodern util-linux \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd -g 10001 jobpilot && useradd -u 10001 -g 10001 -M jobpilot \
+    && install -d -o 10001 -g 10001 -m 0700 /documents
 COPY pyproject.toml ./
 COPY app ./app
+COPY templates ./templates
 RUN pip install --no-cache-dir .
 USER 10001:10001
 EXPOSE 8000

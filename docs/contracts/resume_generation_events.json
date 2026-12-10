@@ -1,0 +1,361 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Resume Studio events",
+  "description": "Go publishes generation requests to stream:ai:requests. Python publishes success and validation failure to stream:ai:results. The resume ID is the aggregate ID. The immutable profile snapshot and source evidence allow both services to verify claims.",
+  "oneOf": [
+    {
+      "allOf": [
+        {
+          "$ref": "event_envelope.json"
+        },
+        {
+          "properties": {
+            "event_type": {
+              "const": "resume.generation_requested"
+            },
+            "payload": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "resume_id",
+                "job_id",
+                "candidate_id",
+                "profile_version_id",
+                "job_title",
+                "company_name",
+                "template_version",
+                "profile_snapshot",
+                "job_requirements",
+                "evidence",
+                "include_cover_letter"
+              ],
+              "properties": {
+                "resume_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "job_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "candidate_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "profile_version_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "job_title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                },
+                "company_name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 250
+                },
+                "template_version": {
+                  "const": "v1"
+                },
+                "profile_snapshot": {
+                  "type": "object"
+                },
+                "job_requirements": {
+                  "type": "object"
+                },
+                "evidence": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 300,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "section",
+                      "evidence_source_type",
+                      "evidence_source_id",
+                      "claim_text"
+                    ],
+                    "properties": {
+                      "section": {
+                        "enum": [
+                          "contact",
+                          "summary",
+                          "skills",
+                          "experience",
+                          "education",
+                          "projects",
+                          "achievements"
+                        ]
+                      },
+                      "evidence_source_type": {
+                        "enum": [
+                          "candidate",
+                          "skill",
+                          "experience",
+                          "education",
+                          "project",
+                          "project_evidence",
+                          "achievement"
+                        ]
+                      },
+                      "evidence_source_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "claim_text": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 5000
+                      }
+                    }
+                  }
+                },
+                "include_cover_letter": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "$ref": "event_envelope.json"
+        },
+        {
+          "properties": {
+            "event_type": {
+              "const": "resume.generated"
+            },
+            "payload": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "resume_id",
+                "job_id",
+                "candidate_id",
+                "profile_version_id",
+                "attempt_count",
+                "validation_report",
+                "tex_storage_key",
+                "pdf_storage_key",
+                "generated_by_model",
+                "claims",
+                "cover_letter"
+              ],
+              "properties": {
+                "resume_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "job_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "candidate_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "profile_version_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "attempt_count": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 3
+                },
+                "validation_report": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "page_count",
+                    "overfull_hbox_max_pt",
+                    "text_readable",
+                    "links_valid",
+                    "failure_reason"
+                  ],
+                  "properties": {
+                    "page_count": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "overfull_hbox_max_pt": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "text_readable": {
+                      "type": "boolean"
+                    },
+                    "links_valid": {
+                      "type": "boolean"
+                    },
+                    "failure_reason": {
+                      "type": "string",
+                      "minLength": 0,
+                      "maxLength": 120
+                    }
+                  }
+                },
+                "tex_storage_key": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "pdf_storage_key": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "generated_by_model": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "claims": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 35,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "section",
+                      "evidence_source_type",
+                      "evidence_source_id",
+                      "claim_text"
+                    ],
+                    "properties": {
+                      "section": {
+                        "enum": [
+                          "contact",
+                          "summary",
+                          "skills",
+                          "experience",
+                          "education",
+                          "projects",
+                          "achievements"
+                        ]
+                      },
+                      "evidence_source_type": {
+                        "enum": [
+                          "candidate",
+                          "skill",
+                          "experience",
+                          "education",
+                          "project",
+                          "project_evidence",
+                          "achievement"
+                        ]
+                      },
+                      "evidence_source_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "claim_text": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 5000
+                      }
+                    }
+                  }
+                },
+                "cover_letter": {
+                  "type": "string",
+                  "minLength": 0,
+                  "maxLength": 15000
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "$ref": "event_envelope.json"
+        },
+        {
+          "properties": {
+            "event_type": {
+              "const": "resume.validation_failed"
+            },
+            "payload": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "resume_id",
+                "job_id",
+                "candidate_id",
+                "profile_version_id",
+                "attempt_count",
+                "validation_report"
+              ],
+              "properties": {
+                "resume_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "job_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "candidate_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "profile_version_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "attempt_count": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 3
+                },
+                "validation_report": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "page_count",
+                    "overfull_hbox_max_pt",
+                    "text_readable",
+                    "links_valid",
+                    "failure_reason"
+                  ],
+                  "properties": {
+                    "page_count": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "overfull_hbox_max_pt": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "text_readable": {
+                      "type": "boolean"
+                    },
+                    "links_valid": {
+                      "type": "boolean"
+                    },
+                    "failure_reason": {
+                      "type": "string",
+                      "minLength": 0,
+                      "maxLength": 120
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

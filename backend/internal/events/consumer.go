@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
+	"os"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -47,6 +49,26 @@ func (worker *Consumer) EnsureGroup(ctx context.Context) error {
 		return nil
 	}
 	return err
+}
+
+func RunResults(ctx context.Context, cache *redis.Client, log *slog.Logger, handler Handler) {
+	name, err := os.Hostname()
+	if err != nil || name == "" {
+		name = "go"
+	}
+	consumer, err := NewConsumer(cache, DefaultConsumerConfig(Results, "jobpilot-go", name))
+	if err != nil {
+		log.Error("configure result consumer", "error", err)
+		return
+	}
+	for ctx.Err() == nil {
+		if err := consumer.Run(ctx, handler); err != nil && ctx.Err() == nil {
+			log.Warn("AI results stream interrupted", "error", err)
+		}
+		if pause(ctx, time.Second) != nil {
+			return
+		}
+	}
 }
 
 func (worker *Consumer) Run(ctx context.Context, handle Handler) error {

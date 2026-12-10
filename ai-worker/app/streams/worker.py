@@ -8,28 +8,56 @@ from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
 from app.analyzer.service import Analyzer
+from app.core.config import Settings
+from app.generator.compiler import Compiler
+from app.generator.models import REQUEST
+from app.generator.service import Generator
 from app.llm.router import Router
-from app.streams.consumer import Consumer, ConsumerConfig
+from app.storage.documents import LocalStorage
+from app.streams.consumer import Consumer, ConsumerConfig, Handler
 from app.streams.models import REQUESTS
 
 LOG = logging.getLogger(__name__)
 
 
 @asynccontextmanager
-async def analysis_worker(redis_url: str, router: Router) -> AsyncIterator[None]:
-    if not redis_url:
+async def analysis_worker(settings: Settings, router: Router) -> AsyncIterator[None]:
+    if not settings.redis_url:
         yield
         return
     async with Redis.from_url(
-        redis_url,
+        settings.redis_url,
         socket_connect_timeout=3,
         socket_timeout=5,
     ) as cache:
         consumer = Consumer(
-            cache, ConsumerConfig(REQUESTS, "jobpilot-ai", socket.gethostname())
+            cache,
+            ConsumerConfig(
+                REQUESTS,
+                "jobpilot-ai",
+                socket.gethostname(),
+                claim_idle=150,
+                handler_timeout=125,
+            ),
         )
         analyzer = Analyzer(router, cache)
-        task = asyncio.create_task(run_worker(consumer, analyzer))
+        generator = None
+        if settings.document_root is not None:
+            generator = Generator(
+                router,
+                cache,
+                Compiler(settings.pdflatex_binary),
+                LocalStorage(settings.document_root),
+                settings.resume_template_path,
+            )
+
+        async def handle(envelope):
+            if envelope.event_type == REQUEST and generator is not None:
+                await generator.process(envelope)
+            else:
+                await analyzer.process(envelope)
+
+        task = asyncio.create_task(run_worker(consumer, handle))
         try:
             yield
         finally:
@@ -38,10 +66,10 @@ async def analysis_worker(redis_url: str, router: Router) -> AsyncIterator[None]
                 await task
 
 
-async def run_worker(consumer: Consumer, analyzer: Analyzer) -> None:
+async def run_worker(consumer: Consumer, handler: Handler) -> None:
     while True:
         try:
-            await consumer.run(analyzer.process)
+            await consumer.run(handler)
         except (RedisError, RuntimeError):
             LOG.warning("JD stream connection failed; retrying")
             await asyncio.sleep(1)

@@ -38,7 +38,7 @@ def create_app(
                 settings.llm_generation_model,
             )
             app.state.resume_parser = ResumeParser(models)
-            async with analysis_worker(settings.redis_url, models):
+            async with analysis_worker(settings, models):
                 yield
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)

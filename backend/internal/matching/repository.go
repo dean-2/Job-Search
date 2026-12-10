@@ -22,8 +22,8 @@ type storedProfile struct {
 
 func readJob(ctx context.Context, tx pgx.Tx, id string) (Job, error) {
 	var job Job
-	err := tx.QueryRow(ctx, `SELECT id::text,status,title,location,is_remote,employment_type,normalized_description FROM jobs WHERE id=$1 FOR UPDATE`, id).
-		Scan(&job.ID, &job.Status, &job.Title, &job.Location, &job.Remote, &job.EmploymentType, &job.Description)
+	err := tx.QueryRow(ctx, `SELECT id::text,status,title,company_name,location,is_remote,employment_type,normalized_description FROM jobs WHERE id=$1 FOR UPDATE`, id).
+		Scan(&job.ID, &job.Status, &job.Title, &job.Company, &job.Location, &job.Remote, &job.EmploymentType, &job.Description)
 	return job, notFound(err)
 }
 

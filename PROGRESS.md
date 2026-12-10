@@ -58,7 +58,7 @@ Completed and verified locally on 11 December 2026 in commit `ac277e0432c0041d9b
 
 ## Milestone 3 — JD intelligence and matching
 
-Completed and verified locally on 11 December 2026.
+Completed and verified locally on 11 December 2026 in commit `077a2aea95dd56c37c57077293ed95f66a84c435`.
 
 - Migration `000003_intelligence_domain` adds `job_requirements` and versioned `job_matches` with score constraints and indexes. Requirements capture explicit employment and enrollment restrictions for the eligibility gate.
 - The [JD analysis events](docs/contracts/jd_analysis_events.json) carry success and failure to Go. The worker uses the extraction tier and a deterministic 128-dimensional embedding through the model router. Embeddings are stored as JSONB, with cosine similarity computed in Go.
@@ -70,3 +70,20 @@ Completed and verified locally on 11 December 2026.
 - Go vet and race-enabled tests, Ruff and all 12 Python tests, TypeScript, Vitest (3 tests), and the production build passed.
 - The full stack matching integration test used real PostgreSQL and both Redis Streams, with a local model fixture. It confirmed successful JD extraction, a terminal extraction failure, ranked explanations, a high score overridden by hard location eligibility, and idempotent re-scoring against a newer verified profile.
 - Foundation and candidate smoke tests passed against the same stack.
+
+## Milestone 4 — Resume Studio and LaTeX
+
+Completed and verified locally on 11 December 2026.
+
+- Migration `000004_documents_domain` adds resumes, verified claims, and cover letters. Automatic requests deduplicate by candidate, job, verified version, and template.
+- The [resume generation events](docs/contracts/resume_generation_events.json) carry a full immutable profile, job requirements, and exact verified claims. Automatic requests share the qualifying match transaction. Manual requests still require eligibility.
+- The generation-tier model selects and orders verbatim verified evidence. The Python worker escapes LaTeX text, uses the versioned template, runs restricted TeX Live compilation, and validates one-page PDFs, text, links, and overfull boxes. It makes at most three attempts before returning validation failure.
+- Go verifies the result against the saved snapshot and request before storing evidence mappings and marking the resume ready. The API lists resumes, exposes validation and claims, and downloads ready PDF and TeX artifacts. Optional cover letters use exact selected claims.
+- Go and Python share the Compose document volume. Worker settings include `DOCUMENT_ROOT`, `RESUME_TEMPLATE_PATH`, `PDFLATEX_BINARY`, and `LLM_GENERATION_MODEL`.
+
+### Verification
+
+- Go vet and race-enabled tests, Ruff and all 15 Python tests, TypeScript, Vitest (3 tests), and the production build passed.
+- Real PostgreSQL, Redis, and TeX Live integration passed. An eligible match generated a resume automatically, an ineligible match generated none, and a deliberately overflowing first PDF regenerated into a readable one-page PDF with valid links and no overflow above 10 pt.
+- The same test verified stored evidence mappings, escaped TeX, both downloads, and manual generation with a cover letter. The model HTTP fixture supplied controlled selections.
+- Foundation and candidate smoke tests passed. The LaTeX container ran as UID 10001 and left no compilation directories in its temporary filesystem.

@@ -1,3 +1,4 @@
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from pydantic import Field, HttpUrl, SecretStr, field_validator, model_validator
@@ -14,6 +15,15 @@ class Settings(BaseSettings):
     llm_generation_model: str = ""
     llm_timeout_seconds: float = Field(default=20, ge=1, le=110)
     redis_url: str = ""
+    document_root: Path | None = None
+    resume_template_path: Path = (
+        Path(__file__).resolve().parents[2]
+        / "templates"
+        / "latex"
+        / "v1"
+        / "resume.tex"
+    )
+    pdflatex_binary: str = "pdflatex"
 
     @field_validator("redis_url")
     @classmethod

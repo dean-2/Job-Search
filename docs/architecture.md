@@ -12,7 +12,8 @@ Both languages use consumer groups with idle claim recovery, bounded retries, id
 
 Python extracts and validates JD requirements before sending its result to Go. Go persists the requirements and scores against each candidate's selected immutable snapshot. JobPilot stores the versioned 128-dimensional token embeddings as JSONB and computes cosine similarity in Go. PostgreSQL-side vector indexing is available through pgvector and can be used if the workload needs database-wide nearest-neighbor search. [pgvector distance and indexing documentation](https://github.com/pgvector/pgvector)
 
+For a qualifying match, Go records the resume and its generation request in the matching transaction. The worker uses the generation model to select exact claims from the verified evidence catalog and renders the versioned template. TeX runs as a non-root user with shell escape disabled, file and runtime limits, and a private temporary directory. Python validates the PDF with pypdf. Go checks the returned evidence, artifact keys, and file headers before marking the resume ready. [TeX Live file restrictions](https://ftp.math.utah.edu/pub/texlive/Contents/live/texmf-dist/doc/kpathsea/kpathsea.pdf)
+
 ## Pipeline planned for later milestones
 
-1. For qualifying jobs, Go requests resume generation with embedded job requirements and the verified snapshot. Python validates factual evidence links and the compiled PDF before reporting its result. Go owns the resulting workflow state.
-2. The user approves each application in the dashboard. Application tracking records the user's actions and job outcomes.
+The user approves each application in the dashboard. Application tracking records the user's actions and job outcomes.

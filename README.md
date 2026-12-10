@@ -42,6 +42,14 @@ With an extraction model configured, the Python worker analyzes jobs from Redis 
 - `GET /api/v1/jobs/{job}/matches/{candidate}` returns the job, requirements, and match explanation.
 - `POST /api/v1/jobs/{job}/matches/{candidate}/rescore` scores the selected verified version again. Both item endpoints accept `profile_version_id`.
 
+## Resume Studio
+
+Set `LLM_GENERATION_MODEL` to enable tailored documents from qualifying matches. Go issues each automatic request once per job, candidate, verified version, and template. The model selects and orders existing verified claims. The worker renders the versioned LaTeX template, compiles it with shell escape disabled, and checks the PDF for page count, text, links, and overfull boxes. It can regenerate twice after the first attempt. Resumes that still fail validation appear in manual review.
+
+- `POST /api/v1/resumes` requests a resume for an eligible match, even below the automatic score threshold. Send `candidate_id` and `job_id`, with optional `profile_version_id` and `cover_letter`.
+- `GET /api/v1/resumes` lists document records and accepts `candidate_id` and `job_id` filters. `GET /api/v1/resumes/{id}` returns validation results and claim-to-evidence links.
+- `GET /api/v1/resumes/{id}/pdf` and `GET /api/v1/resumes/{id}/tex` download ready artifacts. Use `?inline=1` for PDF preview.
+
 ## Verification
 
 Create a Python virtual environment, activate it, and run the following from the repository root. On Windows, use `npm.cmd` if PowerShell blocks `npm.ps1`.

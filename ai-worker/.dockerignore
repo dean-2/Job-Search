@@ -2,3 +2,5 @@
 !pyproject.toml
 !app/
 !app/**
+!templates/
+!templates/**

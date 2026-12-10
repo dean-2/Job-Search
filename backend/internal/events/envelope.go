@@ -76,6 +76,14 @@ func (envelope Envelope) Validate() error {
 		_, err := envelope.JDResult()
 		return err
 	}
+	if envelope.EventType == ResumeRequested {
+		_, err := envelope.ResumeRequest()
+		return err
+	}
+	if envelope.EventType == ResumeGenerated || envelope.EventType == ResumeFailed {
+		_, err := envelope.ResumeResult()
+		return err
+	}
 	return nil
 }
 
@@ -100,7 +108,7 @@ func (envelope Envelope) JDRequest() (JDRequest, error) {
 }
 
 func validText(value string, limit int, required bool) bool {
-	return utf8.RuneCountInString(value) <= limit && (!required || strings.TrimSpace(value) != "")
+	return utf8.RuneCountInString(value) <= limit && !strings.ContainsRune(value, 0) && (!required || strings.TrimSpace(value) != "")
 }
 
 func decodeObject(data []byte, dest any, required ...string) error {

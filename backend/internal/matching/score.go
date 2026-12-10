@@ -54,6 +54,7 @@ type Job struct {
 	ID             string
 	Status         string
 	Title          string
+	Company        string
 	Location       string
 	Remote         bool
 	EmploymentType string

@@ -40,7 +40,7 @@ Completed and verified locally on 11 December 2026 in commit `d8282a7140df8b9e01
 
 ## Milestone 2 — Job discovery and transactional outbox
 
-Completed and verified locally on 11 December 2026.
+Completed and verified locally on 11 December 2026 in commit `ac277e0432c0041d9bf0fcd7849bdf895dfcf2d3`.
 
 - Migration `000002_discovery_and_outbox` adds the seven discovery and workflow tables. Source references track their own expiration, and a job remembers its prior state when all references expire. An incomplete feed defers expiration.
 - Go polls the official Greenhouse, Lever, and Ashby endpoints plus configured RSS and Atom feeds. The seed registry includes India-based engineering teams and global and remote boards. Seed polling is opt-in. Manual intake uses official board endpoints or structured job metadata on a permitted career host.
@@ -55,3 +55,18 @@ Completed and verified locally on 11 December 2026.
 - Real Docker PostgreSQL and Redis verified cross-source deduplication, expiration and reactivation, manual ingestion, outbox publication and duplicate retry, idle recovery, acknowledgement, and dead-letter handling. Connector response fixtures exercised all formats in automated tests.
 - The production connectors also normalized live responses from Stripe's Greenhouse board (728 postings), Palantir's Lever board (309), and Supabase's Ashby board (80).
 - Foundation and candidate smoke tests passed on the rebuilt full Compose stack.
+
+## Milestone 3 — JD intelligence and matching
+
+Completed and verified locally on 11 December 2026.
+
+- Migration `000003_intelligence_domain` adds `job_requirements` and versioned `job_matches` with score constraints and indexes. Requirements capture explicit employment and enrollment restrictions for the eligibility gate.
+- The [JD analysis events](docs/contracts/jd_analysis_events.json) carry success and failure to Go. The worker uses the extraction tier and a deterministic 128-dimensional embedding through the model router. Embeddings are stored as JSONB, with cosine similarity computed in Go.
+- Go verifies the job and correlation identifiers, commits requirements and all matches against active verified snapshots, and then acknowledges the result. Failed JD extraction records the workflow error. Re-scoring upserts by candidate, job, verified version, and scoring version.
+- Scoring uses the requested five weights, explicit skill aliases, eligibility reasons, and matched project IDs. The dashboard endpoints expose ranked matches, match details, and re-scoring. `RESUME_MATCH_THRESHOLD` defaults to 70.
+
+### Verification
+
+- Go vet and race-enabled tests, Ruff and all 12 Python tests, TypeScript, Vitest (3 tests), and the production build passed.
+- The full stack matching integration test used real PostgreSQL and both Redis Streams, with a local model fixture. It confirmed successful JD extraction, a terminal extraction failure, ranked explanations, a high score overridden by hard location eligibility, and idempotent re-scoring against a newer verified profile.
+- Foundation and candidate smoke tests passed against the same stack.

@@ -10,8 +10,9 @@ Go polls official Greenhouse, Lever, and Ashby APIs and configured career feeds.
 
 Both languages use consumer groups with idle claim recovery, bounded retries, idempotent claim leases, and dead-letter routing. Go handlers return success after committing their state changes. Python handlers return success after persisting their result. Redis acknowledges each message after its handler succeeds or Redis records the dead letter.
 
+Python extracts and validates JD requirements before sending its result to Go. Go persists the requirements and scores against each candidate's selected immutable snapshot. JobPilot stores the versioned 128-dimensional token embeddings as JSONB and computes cosine similarity in Go. PostgreSQL-side vector indexing is available through pgvector and can be used if the workload needs database-wide nearest-neighbor search. [pgvector distance and indexing documentation](https://github.com/pgvector/pgvector)
+
 ## Pipeline planned for later milestones
 
-1. Python publishes structured analysis results. Go persists the requirements and applies eligibility and scoring to a specific verified profile snapshot.
-2. For qualifying jobs, Go requests resume generation with embedded job requirements and the verified snapshot. Python validates factual evidence links and the compiled PDF before reporting its result. Go owns the resulting workflow state.
-3. The user approves each application in the dashboard. Application tracking records the user's actions and job outcomes.
+1. For qualifying jobs, Go requests resume generation with embedded job requirements and the verified snapshot. Python validates factual evidence links and the compiled PDF before reporting its result. Go owns the resulting workflow state.
+2. The user approves each application in the dashboard. Application tracking records the user's actions and job outcomes.

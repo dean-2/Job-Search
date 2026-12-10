@@ -15,3 +15,5 @@ The browser sends a JWT to Go under `/api/v1/candidates`.
 Each cross-language message has a JSON `event` field with the [event envelope](event_envelope.json). Go publishes [JD analysis requests](jd_analysis_requested.json) to `stream:ai:requests` through the outbox. The schema version is 1 and the occurrence timestamp uses UTC.
 
 The dead-letter stream is `stream:ai:dlq`. Its entries record the original `source_stream`, `consumer_group`, `message_id`, `reason`, `event`, and `delivery_count`. The Go and Python consumers preserve idempotency by event ID for seven days in Redis. SQL workflows also use durable idempotency keys.
+
+Python publishes `jd.analyzed` and `jd.analysis_failed` to `stream:ai:results`. Each result preserves the request's aggregate and correlation identifiers. Go verifies those identifiers against its workflow before committing a result. [JD analysis event schemas](jd_analysis_events.json)

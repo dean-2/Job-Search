@@ -1,0 +1,198 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "JD analysis events",
+  "description": "Requests use stream:ai:requests. Successful and failed results use stream:ai:results. The result copies the aggregate ID and correlation ID from the request. The payload job_id equals the aggregate ID.",
+  "oneOf": [
+    {
+      "$ref": "jd_analysis_requested.json"
+    },
+    {
+      "allOf": [
+        {
+          "$ref": "event_envelope.json"
+        },
+        {
+          "properties": {
+            "event_type": {
+              "const": "jd.analyzed"
+            },
+            "payload": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "job_id",
+                "model",
+                "requirements"
+              ],
+              "properties": {
+                "job_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "model": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "requirements": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "mandatory_skills",
+                    "preferred_skills",
+                    "min_experience_years",
+                    "max_experience_years",
+                    "eligible_for_fresher",
+                    "eligible_for_internship",
+                    "student_only",
+                    "employment_kind",
+                    "location_eligibility",
+                    "role_category",
+                    "responsibilities",
+                    "eligibility_blockers",
+                    "embedding"
+                  ],
+                  "properties": {
+                    "mandatory_skills": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      "maxItems": 80
+                    },
+                    "preferred_skills": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      "maxItems": 80
+                    },
+                    "min_experience_years": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 60
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "max_experience_years": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 60
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "eligible_for_fresher": {
+                      "type": "boolean"
+                    },
+                    "eligible_for_internship": {
+                      "type": "boolean"
+                    },
+                    "student_only": {
+                      "type": "boolean"
+                    },
+                    "employment_kind": {
+                      "enum": [
+                        "internship",
+                        "full_time",
+                        "other",
+                        "unknown"
+                      ]
+                    },
+                    "location_eligibility": {
+                      "enum": [
+                        "india",
+                        "global_remote",
+                        "ineligible",
+                        "unknown"
+                      ]
+                    },
+                    "role_category": {
+                      "enum": [
+                        "backend",
+                        "software",
+                        "systems",
+                        "blockchain",
+                        "other"
+                      ]
+                    },
+                    "responsibilities": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 1000
+                      },
+                      "maxItems": 50
+                    },
+                    "eligibility_blockers": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 500
+                      },
+                      "maxItems": 30
+                    },
+                    "embedding": {
+                      "type": "array",
+                      "items": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100000
+                      },
+                      "minItems": 128,
+                      "maxItems": 128
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "$ref": "event_envelope.json"
+        },
+        {
+          "properties": {
+            "event_type": {
+              "const": "jd.analysis_failed"
+            },
+            "payload": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "job_id",
+                "reason"
+              ],
+              "properties": {
+                "job_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "reason": {
+                  "enum": [
+                    "extraction_failed"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

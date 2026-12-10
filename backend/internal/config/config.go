@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"os"
 	"strconv"
@@ -32,6 +33,7 @@ type Config struct {
 	DiscoveryPollInterval time.Duration
 	OutboxPollInterval    time.Duration
 	EnableSeedSources     bool
+	ResumeMatchThreshold  float64
 }
 
 func Load() (Config, error) {
@@ -109,6 +111,10 @@ func load(get func(string) string) (Config, error) {
 	cfg.EnableSeedSources, err = strconv.ParseBool(setting(get, "DISCOVERY_ENABLE_SEEDS", "false"))
 	if err != nil {
 		return Config{}, errors.New("DISCOVERY_ENABLE_SEEDS must be a boolean")
+	}
+	cfg.ResumeMatchThreshold, err = strconv.ParseFloat(setting(get, "RESUME_MATCH_THRESHOLD", "70"), 64)
+	if err != nil || math.IsNaN(cfg.ResumeMatchThreshold) || cfg.ResumeMatchThreshold < 0 || cfg.ResumeMatchThreshold > 100 {
+		return Config{}, errors.New("RESUME_MATCH_THRESHOLD must be between 0 and 100")
 	}
 	return cfg, nil
 }

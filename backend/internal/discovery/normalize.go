@@ -28,7 +28,7 @@ func cleanPosting(posting Posting) (normalized, bool) {
 		return normalized{}, false
 	}
 	posting.Description = limitText(posting.Description, 100000)
-	category := roleCategory(posting.Title)
+	category := RoleCategory(posting.Title)
 	fingerprint := strings.Join([]string{
 		words(posting.Company), words(posting.Title), words(posting.Location), words(text),
 	}, "\x00")
@@ -116,7 +116,7 @@ func containsTerm(text string, terms ...string) bool {
 	return false
 }
 
-func roleCategory(title string) string {
+func RoleCategory(title string) string {
 	title = words(title)
 	switch {
 	case containsTerm(title, "web3", "blockchain", "solidity", "smart contract", "protocol engineer"):

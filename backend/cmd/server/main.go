@@ -17,6 +17,7 @@ import (
 	"jobpilot/backend/internal/config"
 	"jobpilot/backend/internal/discovery"
 	"jobpilot/backend/internal/events"
+	"jobpilot/backend/internal/matching"
 	"jobpilot/backend/internal/platform/aiclient"
 	"jobpilot/backend/internal/platform/auth"
 	"jobpilot/backend/internal/platform/db"
@@ -84,6 +85,9 @@ func run(log *slog.Logger) error {
 	mux := routes(credentials, pool.Ping, func(ctx context.Context) error { return cache.Ping(ctx).Err() })
 	candidate.NewService(candidate.NewRepository(pool), worker, documents).Register(mux, credentials, log)
 	jobs.Register(mux, credentials)
+	matches := matching.NewService(pool, cfg.ResumeMatchThreshold, log)
+	matches.Register(mux, credentials)
+	go matches.Run(ctx, cache)
 	server := &http.Server{
 		Addr: cfg.HTTPAddr, Handler: mux,
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,

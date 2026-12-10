@@ -1,3 +1,5 @@
+from urllib.parse import urlsplit
+
 from pydantic import Field, HttpUrl, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -11,6 +13,16 @@ class Settings(BaseSettings):
     llm_extraction_model: str = ""
     llm_generation_model: str = ""
     llm_timeout_seconds: float = Field(default=20, ge=1, le=110)
+    redis_url: str = ""
+
+    @field_validator("redis_url")
+    @classmethod
+    def validate_redis_url(cls, value: str) -> str:
+        if value:
+            url = urlsplit(value)
+            if url.scheme not in {"redis", "rediss"} or not url.hostname:
+                raise ValueError("REDIS_URL must be a Redis URL")
+        return value
 
     @model_validator(mode="after")
     def validate_provider(self):

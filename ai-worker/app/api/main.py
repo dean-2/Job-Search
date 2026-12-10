@@ -10,6 +10,7 @@ from app.api.resume import router as resume_router
 from app.core.config import Settings
 from app.llm.router import ChatCompletionsProvider, Router
 from app.parser.service import ResumeParser
+from app.streams.worker import analysis_worker
 
 
 def create_app(
@@ -31,14 +32,14 @@ def create_app(
             provider = ChatCompletionsProvider(
                 client, str(settings.llm_endpoint), settings.llm_api_key
             )
-            app.state.resume_parser = ResumeParser(
-                Router(
-                    provider,
-                    settings.llm_extraction_model,
-                    settings.llm_generation_model,
-                )
+            models = Router(
+                provider,
+                settings.llm_extraction_model,
+                settings.llm_generation_model,
             )
-            yield
+            app.state.resume_parser = ResumeParser(models)
+            async with analysis_worker(settings.redis_url, models):
+                yield
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.include_router(resume_router)

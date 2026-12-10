@@ -16,7 +16,8 @@ func decodeResponse(body []byte) (ParseResponse, error) {
 	if err := validate(body, reflect.TypeOf(result), 0, 0); err != nil {
 		return result, err
 	}
-	return result, json.Unmarshal(body, &result)
+	err := json.Unmarshal(body, &result)
+	return result, err
 }
 
 func validate(raw json.RawMessage, typ reflect.Type, max, itemMax int) error {

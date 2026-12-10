@@ -65,20 +65,48 @@ def model_fixture():
     }
 
 
+def jd_fixture(posting):
+    if "Extraction failure" in posting["title"]:
+        return {"invalid": True}
+    return {
+        "mandatory_skills": ["Go", "PostgreSQL"],
+        "preferred_skills": ["Go"],
+        "min_experience_years": 0,
+        "max_experience_years": None,
+        "eligible_for_fresher": True,
+        "eligible_for_internship": True,
+        "student_only": False,
+        "employment_kind": "internship",
+        "location_eligibility": "ineligible"
+        if "US Only" in posting["title"]
+        else "india",
+        "role_category": "backend",
+        "responsibilities": ["Build Go API PostgreSQL services."],
+        "eligibility_blockers": [],
+    }
+
+
 class TestModelEndpoint(BaseHTTPRequestHandler):
     def do_GET(self):  # noqa: N802
         self.send_json(200, {"status": "ok"})
 
     def do_POST(self):  # noqa: N802
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        text = json.loads(body["messages"][1]["content"])["resume_text"]
+        document = json.loads(body["messages"][1]["content"])
+        posting = document.get("job")
         if (
             self.path != "/v1/chat/completions"
             or body["model"] != "fixture-extraction"
             or body["response_format"] != {"type": "json_object"}
-            or text != TEXT
         ):
             self.send_json(422, {"error": "unexpected test fixture request"})
+            return
+        if posting and "JOBPILOT MATCH FIXTURE" in posting["description"]:
+            extracted = jd_fixture(posting)
+        elif document.get("resume_text") == TEXT:
+            extracted = model_fixture()
+        else:
+            self.send_json(422, {"error": "unrecognized fixture"})
             return
         self.send_json(
             200,
@@ -86,7 +114,7 @@ class TestModelEndpoint(BaseHTTPRequestHandler):
                 "choices": [
                     {
                         "finish_reason": "stop",
-                        "message": {"content": json.dumps(model_fixture())},
+                        "message": {"content": json.dumps(extracted)},
                     }
                 ]
             },

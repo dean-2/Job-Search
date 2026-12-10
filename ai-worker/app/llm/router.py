@@ -1,9 +1,11 @@
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
 import httpx
 from pydantic import SecretStr
+
+from app.llm.embedding import Embedder, TokenEmbedder
 
 Tier = Literal["extraction", "generation"]
 
@@ -21,6 +23,10 @@ class Router:
     provider: Provider
     extraction_model: str
     generation_model: str
+    embedder: Embedder = field(default_factory=TokenEmbedder)
+
+    def embed(self, text: str) -> list[float]:
+        return self.embedder.encode(text)
 
     async def generate_json(self, *, tier: Tier, system: str, user: str) -> str:
         model = self.extraction_model if tier == "extraction" else self.generation_model

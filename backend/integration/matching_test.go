@@ -1,0 +1,209 @@
+package integration
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"jobpilot/backend/internal/discovery"
+	"jobpilot/backend/internal/platform/db"
+)
+
+type boardsFixture struct{ slug string }
+
+func (fixture boardsFixture) RoundTrip(request *http.Request) (*http.Response, error) {
+	if request.URL.Hostname() != "boards-api.greenhouse.io" || !strings.Contains(request.URL.Path, fixture.slug) {
+		return nil, fmt.Errorf("unexpected fixture job board request")
+	}
+	postings := make([]map[string]any, 0, 3)
+	for index, title := range []string{"Backend Engineer Internship", "Backend Engineer Internship (US Only)", "Backend Intern Extraction failure"} {
+		postings = append(postings, map[string]any{
+			"id": index + 1, "title": title,
+			"content":      "JOBPILOT MATCH FIXTURE. Build Go API PostgreSQL services. " + title,
+			"location":     map[string]string{"name": "Remote, India"},
+			"absolute_url": fmt.Sprintf("https://job-boards.greenhouse.io/%s/jobs/%d", fixture.slug, index+1),
+		})
+	}
+	data, err := json.Marshal(map[string]any{"jobs": postings})
+	if err != nil {
+		return nil, err
+	}
+	return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(data)), Header: make(http.Header)}, nil
+}
+
+type stack struct {
+	endpoint, token string
+	client          *http.Client
+}
+
+func (app stack) request(ctx context.Context, method, path string, input any) (int, []byte, error) {
+	var body io.Reader
+	if input != nil {
+		data, err := json.Marshal(input)
+		if err != nil {
+			return 0, nil, err
+		}
+		body = bytes.NewReader(data)
+	}
+	request, err := http.NewRequestWithContext(ctx, method, app.endpoint+path, body)
+	if err != nil {
+		return 0, nil, err
+	}
+	if input != nil {
+		request.Header.Set("Content-Type", "application/json")
+	}
+	if app.token != "" {
+		request.Header.Set("Authorization", "Bearer "+app.token)
+	}
+	resp, err := app.client.Do(request)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	return resp.StatusCode, data, err
+}
+
+func call(t *testing.T, ctx context.Context, app stack, method, path string, input any, status int, output any) {
+	t.Helper()
+	got, body, err := app.request(ctx, method, path, input)
+	if err != nil || got != status {
+		t.Fatalf("%s %s: HTTP %d: %s: %v", method, path, got, body, err)
+	}
+	if output != nil {
+		if err := json.Unmarshal(body, output); err != nil {
+			t.Fatalf("invalid %s response: %v", path, err)
+		}
+	}
+}
+
+type entity struct {
+	ID string `json:"id"`
+}
+type rankedItem struct {
+	Job   struct{ ID, Title string } `json:"job"`
+	Match struct {
+		ID          string  `json:"id"`
+		Profile     string  `json:"profile_version_id"`
+		Total       float64 `json:"total_score"`
+		Eligible    bool    `json:"is_eligible"`
+		Explanation struct {
+			Qualifies bool `json:"qualifies_for_resume"`
+		} `json:"explanation"`
+	} `json:"match"`
+}
+
+func TestMatchingFullStack(t *testing.T) {
+	dsn, password := os.Getenv("JOBPILOT_TEST_FULL_DATABASE_URL"), os.Getenv("JOBPILOT_DEV_PASSWORD")
+	if dsn == "" || password == "" {
+		t.Skip("set JOBPILOT_TEST_FULL_DATABASE_URL and JOBPILOT_DEV_PASSWORD for the Compose matching test")
+	}
+	endpoint := os.Getenv("JOBPILOT_SMOKE_FRONTEND")
+	if endpoint == "" {
+		endpoint = "http://127.0.0.1:5173"
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Second)
+	defer cancel()
+	app := stack{endpoint: endpoint, client: &http.Client{Timeout: 6 * time.Second}}
+	var login struct {
+		Token string `json:"access_token"`
+	}
+	call(t, ctx, app, "POST", "/api/v1/auth/login", map[string]string{"username": "jobpilot", "password": password}, 200, &login)
+	app.token = login.Token
+	const candidates = "/api/v1/candidates"
+	var candidate, project, profile entity
+	call(t, ctx, app, "POST", candidates, map[string]any{
+		"full_name": "Integration Candidate", "email": "integration@example.test",
+		"summary":      "Backend Engineer Internship Build Go API PostgreSQL services.",
+		"target_roles": []string{"Backend Development"},
+	}, 201, &candidate)
+	profilePath := candidates + "/" + candidate.ID
+	for _, skill := range []string{"Golang", "Postgres"} {
+		call(t, ctx, app, "POST", profilePath+"/skills", map[string]string{"name": skill}, 201, nil)
+	}
+	call(t, ctx, app, "POST", profilePath+"/projects", map[string]any{
+		"title": "Go API", "summary": "Build Go API PostgreSQL services.", "technologies": []string{"Go", "PostgreSQL"},
+	}, 201, &project)
+	call(t, ctx, app, "POST", profilePath+"/projects/"+project.ID+"/evidence", map[string]any{
+		"claim_text": "Built a Go API with PostgreSQL", "verified": true,
+	}, 201, nil)
+	call(t, ctx, app, "POST", profilePath+"/verify", nil, 201, &profile)
+	pool, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	slug := fmt.Sprintf("matching-test-%d", time.Now().UnixNano())
+	board := discovery.SourceInput{Name: slug, Slug: slug, Type: discovery.Greenhouse, Enabled: true, MaxRPM: 60}
+	service, err := discovery.NewService(discovery.NewRepository(pool), &http.Client{Transport: boardsFixture{slug}}, discovery.ProviderURLs{
+		Greenhouse: "https://boards-api.greenhouse.io/v1/boards", Lever: "https://api.lever.co/v0/postings",
+		Ashby: "https://api.ashbyhq.com/posting-api/job-board",
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := service.SaveSource(ctx, board)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		board.Enabled = false
+		cleanup, stop := context.WithTimeout(context.Background(), 3*time.Second)
+		defer stop()
+		if _, err := service.SaveSource(cleanup, board); err != nil {
+			t.Error(err)
+		}
+	}()
+	if result, err := service.Poll(ctx, source.ID); err != nil || result.Created != 3 {
+		t.Fatalf("fixture discovery %+v: %v", result, err)
+	}
+	filter := "/api/v1/jobs/ranked?candidate_id=" + candidate.ID + "&source_id=" + source.ID
+	var ranked []rankedItem
+	for {
+		call(t, ctx, app, "GET", filter, nil, 200, &ranked)
+		var failed int
+		if err := pool.QueryRow(ctx, "SELECT count(*) FROM jobs WHERE source_id=$1 AND status='error'", source.ID).Scan(&failed); err != nil {
+			t.Fatal(err)
+		}
+		if len(ranked) == 2 && failed == 1 {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("matching and failure results did not arrive: %+v", ranked)
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+	qualified, blocked := ranked[0], ranked[1]
+	if !qualified.Match.Eligible || !qualified.Match.Explanation.Qualifies || qualified.Match.Profile != profile.ID ||
+		blocked.Match.Eligible || blocked.Match.Explanation.Qualifies || blocked.Match.Total < 70 {
+		t.Fatalf("incorrect ranked matches: %+v", ranked)
+	}
+	var detail map[string]any
+	path := "/api/v1/jobs/" + qualified.Job.ID + "/matches/" + candidate.ID
+	call(t, ctx, app, "GET", path, nil, 200, &detail)
+	if detail["requirements"] == nil {
+		t.Fatal("match detail omitted structured requirements")
+	}
+	var next, rescored entity
+	call(t, ctx, app, "POST", profilePath+"/verify", nil, 201, &next)
+	call(t, ctx, app, "POST", path+"/rescore", nil, 200, &rescored)
+	var repeated entity
+	call(t, ctx, app, "POST", path+"/rescore", nil, 200, &repeated)
+	if rescored.ID == "" || rescored.ID == qualified.Match.ID || rescored.ID != repeated.ID {
+		t.Fatal("rescore was not idempotent per verified version")
+	}
+	var historical rankedItem
+	call(t, ctx, app, "GET", path+"?profile_version_id="+profile.ID, nil, 200, &historical)
+	if historical.Match.ID != qualified.Match.ID || historical.Match.Profile != profile.ID {
+		t.Fatal("historical match reference changed")
+	}
+}

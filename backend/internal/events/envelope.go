@@ -72,6 +72,10 @@ func (envelope Envelope) Validate() error {
 		_, err := envelope.JDRequest()
 		return err
 	}
+	if envelope.EventType == JDAnalyzed || envelope.EventType == JDAnalysisFailed {
+		_, err := envelope.JDResult()
+		return err
+	}
 	return nil
 }
 

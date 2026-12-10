@@ -34,6 +34,14 @@ Use `POST /api/v1/discovery/sources/{id}/poll` to poll immediately and `GET /api
 
 `DISCOVERY_POLL_INTERVAL` and `OUTBOX_POLL_INTERVAL` default to 15 minutes and 400 milliseconds, respectively. The official public connectors are documented by their providers. [Greenhouse](https://docs.greenhouse.io/job-board.html), [Lever](https://github.com/lever/postings-api), [Ashby](https://developers.ashbyhq.com/docs/public-job-posting-api)
 
+## Ranked jobs
+
+With an extraction model configured, the Python worker analyzes jobs from Redis and returns requirements to Go. A verified profile is needed for matching. The ranked feed uses the active profile version unless a specific version is requested. Matches show the hard eligibility decision, five weighted component scores, missing skills, and relevant project IDs. Go evaluates the configurable `RESUME_MATCH_THRESHOLD` (70 by default) after eligibility.
+
+- `GET /api/v1/jobs/ranked?candidate_id={id}` lists matches. Optional filters are `profile_version_id`, `eligible`, `priority`, `category`, `source_id`, `limit`, and `offset`.
+- `GET /api/v1/jobs/{job}/matches/{candidate}` returns the job, requirements, and match explanation.
+- `POST /api/v1/jobs/{job}/matches/{candidate}/rescore` scores the selected verified version again. Both item endpoints accept `profile_version_id`.
+
 ## Verification
 
 Create a Python virtual environment, activate it, and run the following from the repository root. On Windows, use `npm.cmd` if PowerShell blocks `npm.ps1`.

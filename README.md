@@ -62,6 +62,8 @@ The Go scheduler polls enabled sources and records each run. On a fresh database
 
 Use `POST /api/v1/discovery/sources/{id}/poll` to poll immediately and `GET /api/v1/jobs` to inspect discovered jobs. Send `{"url":"https://…"}` to `POST /api/v1/discovery/manual` for an official hosted posting or a posting with structured job metadata on an enabled career source's host. These dashboard endpoints require a JWT.
 
+`POST /api/v1/jobs/{id}/analysis/retry` requires a JWT and takes no body. It returns `202 Accepted` with the job ID and `analyzing` status when it queues a fresh attempt for an available job after a terminal analysis failure. An unknown job returns `404`. A job that is unavailable, in flight, or otherwise ineligible for retry returns `409`.
+
 `DISCOVERY_POLL_INTERVAL` and `OUTBOX_POLL_INTERVAL` default to 15 minutes and 400 milliseconds, respectively. The official public connectors are documented by their providers. [Greenhouse](https://docs.greenhouse.io/job-board.html), [Lever](https://github.com/lever/postings-api), [Ashby](https://developers.ashbyhq.com/docs/public-job-posting-api)
 
 ## Ranked jobs

@@ -55,8 +55,11 @@ func (service *Service) Handle(ctx context.Context, envelope events.Envelope) er
 		err := tx.QueryRow(ctx, `SELECT w.id::text,t.id::text,t.status FROM workflow_runs w
    JOIN workflow_tasks t ON t.workflow_run_id=w.id
    WHERE w.correlation_id=$1 AND w.aggregate_id=$2 AND w.workflow_type='job_analysis'
-     AND t.idempotency_key=$3 FOR UPDATE OF w,t`,
-			envelope.CorrelationID, envelope.AggregateID, events.JDAnalysisRequested+":"+envelope.AggregateID).Scan(&workflow, &task, &state)
+     AND t.task_type=$3
+     AND t.idempotency_key IN ($3 || ':' || w.aggregate_id::text,
+       $3 || ':' || w.aggregate_id::text || ':' || w.correlation_id::text)
+   FOR UPDATE OF w,t`,
+			envelope.CorrelationID, envelope.AggregateID, events.JDAnalysisRequested).Scan(&workflow, &task, &state)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrUnrelated
 		}

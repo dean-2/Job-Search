@@ -20,6 +20,7 @@ var (
 	ErrInvalidSource   = errors.New("invalid job source")
 	ErrInvalidURL      = errors.New("job URL must come from an enabled, permitted source")
 	ErrPostingNotFound = errors.New("job posting was not found")
+	ErrAnalysisRetry   = errors.New("job must be available and have a terminal analysis failure")
 	ErrNoSource        = errors.New("job source was not found")
 	ErrDisabled        = errors.New("job source is disabled")
 	slugFormat         = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$`)

@@ -260,6 +260,9 @@ func TestMatchingFullStack(t *testing.T) {
 	t.Run("candidate_page_resets_job_cursor", func(t *testing.T) {
 		verifyBackfillResetsJobCursor(t, ctx, pool, lateVersion.ID)
 	})
+	t.Run("retry_terminal_job_analysis", func(t *testing.T) {
+		verifyJobAnalysisRetry(t, ctx, app, pool, source.ID, qualified.Job.ID, next.ID, filter+"&limit=200")
+	})
 }
 
 func verifyBackfillAcrossPages(t *testing.T, ctx context.Context, pool *pgxpool.Pool, job, version string) {

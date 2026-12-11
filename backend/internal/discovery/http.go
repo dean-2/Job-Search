@@ -11,7 +11,7 @@ import (
 	"jobpilot/backend/internal/platform/auth"
 )
 
-var sourceID = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+var resourceID = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 func (service *Service) Register(mux *http.ServeMux, credentials *auth.Service) {
 	register := func(pattern string, handler http.HandlerFunc) {
@@ -31,7 +31,7 @@ func (service *Service) Register(mux *http.ServeMux, credentials *auth.Service) 
 	})
 	register("POST /api/v1/discovery/sources/{id}/poll", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
-		if !sourceID.MatchString(id) {
+		if !resourceID.MatchString(id) {
 			auth.WriteError(w, http.StatusBadRequest, "invalid source ID")
 			return
 		}
@@ -55,6 +55,15 @@ func (service *Service) Register(mux *http.ServeMux, credentials *auth.Service) 
 	register("GET /api/v1/jobs", func(w http.ResponseWriter, r *http.Request) {
 		jobs, err := service.ListJobs(r.Context())
 		service.respond(w, jobs, err, http.StatusOK)
+	})
+	register("POST /api/v1/jobs/{id}/analysis/retry", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		if !resourceID.MatchString(id) {
+			auth.WriteError(w, http.StatusBadRequest, "invalid job ID")
+			return
+		}
+		err := service.repo.retryAnalysis(r.Context(), id)
+		service.respond(w, map[string]string{"job_id": id, "status": "analyzing"}, err, http.StatusAccepted)
 	})
 }
 
@@ -85,8 +94,8 @@ func (service *Service) respond(w http.ResponseWriter, data any, err error, succ
 		auth.WriteError(w, http.StatusUnprocessableEntity, err.Error())
 	case errors.Is(err, ErrNoSource), errors.Is(err, ErrPostingNotFound):
 		auth.WriteError(w, http.StatusNotFound, err.Error())
-	case errors.Is(err, ErrDisabled):
-		auth.WriteError(w, http.StatusConflict, ErrDisabled.Error())
+	case errors.Is(err, ErrDisabled), errors.Is(err, ErrAnalysisRetry):
+		auth.WriteError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, ErrRateLimited):
 		auth.WriteError(w, http.StatusTooManyRequests, ErrRateLimited.Error())
 	case errors.Is(err, ErrConnector):

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -203,14 +202,14 @@ func upsert(ctx context.Context, tx pgx.Tx, source string, job normalized, seen 
 		return "", false, err
 	}
 	if created && job.Eligible {
-		if err := enqueueAnalysis(ctx, tx, id, job); err != nil {
+		if err := enqueueAnalysis(ctx, tx, id, job, false); err != nil {
 			return "", false, err
 		}
 	}
 	return id, created, nil
 }
 
-func enqueueAnalysis(ctx context.Context, tx pgx.Tx, id string, job normalized) error {
+func enqueueAnalysis(ctx context.Context, tx pgx.Tx, id string, job normalized, retry bool) error {
 	payload, err := json.Marshal(events.JDRequest{
 		JobID: id, Title: job.Title, CompanyName: job.Company, Location: job.Location, IsRemote: job.Remote,
 		EmploymentType: job.EmploymentType, Description: job.SearchableDescription, SourceURL: job.URL,
@@ -223,12 +222,51 @@ func enqueueAnalysis(ctx context.Context, tx pgx.Tx, id string, job normalized) 
   RETURNING id,correlation_id
  ), task AS (
   INSERT INTO workflow_tasks (workflow_run_id,idempotency_key,task_type,status)
-  SELECT id,$2,$3,'pending' FROM run
+  SELECT id,$2 || ':' || $1::uuid::text ||
+    CASE WHEN $5::boolean THEN ':' || correlation_id::text ELSE '' END,$2,'pending' FROM run
  )
  INSERT INTO outbox_events (event_type,stream_name,aggregate_id,correlation_id,payload)
- SELECT $3,$4,$1,correlation_id,$5::jsonb FROM run`, id, fmt.Sprintf("%s:%s", events.JDAnalysisRequested, id),
-		events.JDAnalysisRequested, events.Requests, payload)
+ SELECT $2,$3,$1,correlation_id,$4::jsonb FROM run`, id, events.JDAnalysisRequested, events.Requests, payload, retry)
 	return err
+}
+
+func (repo *Repository) retryAnalysis(ctx context.Context, id string) error {
+	return db.InTx(ctx, repo.pool, func(tx pgx.Tx) error {
+		var job normalized
+		var status string
+		err := tx.QueryRow(ctx, `SELECT id::text,status,title,company_name,location,is_remote,employment_type,
+  normalized_description,source_url FROM jobs WHERE id=$1 FOR UPDATE`, id).Scan(
+			&id, &status, &job.Title, &job.Company, &job.Location, &job.Remote, &job.EmploymentType,
+			&job.SearchableDescription, &job.URL)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrPostingNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if status != "error" {
+			return ErrAnalysisRetry
+		}
+		// Read availability after acquiring the job lock shared with discovery.
+		var retryable bool
+		if err := tx.QueryRow(ctx, `SELECT
+  EXISTS(SELECT FROM job_source_references WHERE job_id=$1 AND expired_at IS NULL)
+  AND EXISTS(SELECT FROM workflow_runs w JOIN workflow_tasks t ON t.workflow_run_id=w.id
+    WHERE w.aggregate_id=$1 AND w.workflow_type='job_analysis' AND w.status='failed'
+      AND t.task_type=$2 AND t.status='failed')
+  AND NOT EXISTS(SELECT FROM workflow_runs
+    WHERE aggregate_id=$1 AND workflow_type='job_analysis' AND status<>'failed')`,
+			id, events.JDAnalysisRequested).Scan(&retryable); err != nil {
+			return err
+		}
+		if !retryable {
+			return ErrAnalysisRetry
+		}
+		if _, err := tx.Exec(ctx, "UPDATE jobs SET status='analyzing',updated_at=clock_timestamp() WHERE id=$1", id); err != nil {
+			return err
+		}
+		return enqueueAnalysis(ctx, tx, id, job, true)
+	})
 }
 
 func (repo *Repository) saveManual(ctx context.Context, posting normalized) (ManualResult, error) {

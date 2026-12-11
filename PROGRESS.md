@@ -18,7 +18,7 @@ Completed and verified locally on 11 December 2026 in commit `123a171454ebcb22cd
 - The default Compose profile started healthy PostgreSQL 16 and Redis 7 containers. The full profile built and started all three application services successfully. All published ports bound to loopback, and the three application containers ran as non-root users.
 - `python deploy/docker/smoke.py` passed against the full stack. Verified Go and Python liveness, PostgreSQL and Redis readiness, the frontend proxy, JWT issuance, and the rejection of unauthenticated requests. After a live Redis stop, readiness returned HTTP 503 while liveness returned HTTP 200. Readiness returned HTTP 200 again after Redis restarted.
 - Verified the PostgreSQL public schema had zero tables and Redis used append-only persistence with `noeviction`.
-- The GitHub Actions workflow is present. Its hosted run is pending a remote push.
+- GitHub Actions runs the workflow on pushes and pull requests.
 
 ## Milestone 1 — Candidate profiles and verification
 

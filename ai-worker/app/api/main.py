@@ -1,14 +1,18 @@
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from secrets import compare_digest
 
 import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from redis.asyncio import Redis
+from redis.asyncio.retry import Retry
+from redis.backoff import NoBackoff
 
 from app.api.resume import router as resume_router
 from app.core.config import Settings
 from app.llm.router import ChatCompletionsProvider, Router
+from app.llm.usage import UsageRecorder
 from app.parser.service import ResumeParser
 from app.streams.worker import analysis_worker
 
@@ -25,12 +29,23 @@ def create_app(
         if parser is not None or settings.llm_endpoint is None:
             yield
             return
-        async with httpx.AsyncClient(
-            timeout=settings.llm_timeout_seconds,
-            follow_redirects=False,
-        ) as client:
+        async with AsyncExitStack() as resources:
+            client = await resources.enter_async_context(
+                httpx.AsyncClient(timeout=settings.llm_timeout_seconds)
+            )
+            usage = None
+            if settings.redis_url:
+                # Repeating a write after a lost Redis reply can double-count tokens.
+                cache = await resources.enter_async_context(
+                    Redis.from_url(settings.redis_url, retry=Retry(NoBackoff(), 0))
+                )
+                usage = UsageRecorder(cache)
             provider = ChatCompletionsProvider(
-                client, str(settings.llm_endpoint), settings.llm_api_key
+                client,
+                str(settings.llm_endpoint),
+                settings.llm_api_key,
+                use_json_schema=settings.llm_use_json_schema,
+                usage=usage,
             )
             models = Router(
                 provider,

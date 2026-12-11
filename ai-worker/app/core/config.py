@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     internal_token: SecretStr = Field(validation_alias="AI_WORKER_INTERNAL_TOKEN")
     llm_endpoint: HttpUrl | None = None
     llm_api_key: SecretStr | None = None
+    llm_use_json_schema: bool = False
     llm_extraction_model: str = ""
     llm_generation_model: str = ""
     llm_timeout_seconds: float = Field(default=20, ge=1, le=110)

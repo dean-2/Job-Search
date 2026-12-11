@@ -6,13 +6,23 @@ JobPilot discovers permitted job listings and tailors resumes from verified cand
 
 Install Docker Engine with Compose v2 or later, Go 1.27.5 or later, Python 3.11 or later, and Node 22.12 or later.
 
-From the repository root, generate a local environment and save the printed development password.
+From the repository root, generate a local environment and save the printed development password. [`.env.example`](.env.example) lists the available settings and leaves credentials blank.
 
 ```bash
 go -C backend run ./cmd/dev-env -output ../.env
 docker compose up -d --wait
 docker compose --profile full up -d --build --wait
 ```
+
+To choose your own password, set `JOBPILOT_DEV_PASSWORD` in your shell before generating `.env` for the first time. For example, in PowerShell 7:
+
+```powershell
+$env:JOBPILOT_DEV_PASSWORD = Read-Host -MaskInput 'Choose your JobPilot password'
+go -C backend run ./cmd/dev-env -output ../.env
+Remove-Item Env:\JOBPILOT_DEV_PASSWORD
+```
+
+You can add `JOBPILOT_DEV_PASSWORD` to your ignored `.env` as a plaintext reminder. The dashboard checks `AUTH_PASSWORD_HASH`, so editing the reminder later does not reset the password.
 
 Open the frontend at [127.0.0.1:5173](http://127.0.0.1:5173) and sign in with the generated credentials. The default backend and worker addresses are [127.0.0.1:8080](http://127.0.0.1:8080/health) and [127.0.0.1:8000](http://127.0.0.1:8000/health). Compose binds published ports to IPv4 loopback. To override a host port, set `POSTGRES_PORT`, `REDIS_PORT`, `BACKEND_PORT`, `AI_WORKER_PORT`, or `FRONTEND_PORT` in `.env`.
 
@@ -23,6 +33,8 @@ If only infrastructure is needed, put a generated `POSTGRES_PASSWORD` in `.env` 
 Sign in, create a profile, and edit its draft. **Save & Verify** requires a full name and valid email and creates a new immutable version of the saved draft. Verify individual project evidence in the draft before including it in a verified version. Open a version from the history to inspect its snapshot.
 
 To enable resume import, set `LLM_ENDPOINT` to a compatible chat completions endpoint that supports JSON object output, set `LLM_EXTRACTION_MODEL`, and supply `LLM_API_KEY` if required. The worker sends the extracted document text to the configured model. Set `LLM_TIMEOUT_SECONDS` and `AI_WORKER_TIMEOUT` to override the default worker-to-provider and Go-to-worker timeouts. Keep the Go timeout longer than the provider timeout.
+
+For Ollama running on the Docker Desktop host, use `http://host.docker.internal:11434/v1/chat/completions`, leave `LLM_API_KEY` blank, and set `LLM_USE_JSON_SCHEMA=true` so Ollama enforces the same response schema the worker validates. Set both model variables to a model installed in Ollama to enable extraction and generation.
 
 Import accepts text-based PDF and DOCX files up to 5 MiB. The upload replaces the editable draft and preserves the existing verified versions. [Candidate API and resume contract](docs/contracts/README.md)
 
@@ -67,6 +79,8 @@ The notification feed covers strong matches, ready resumes, and approaching appl
 Set `NOTIFICATION_EMAIL_PROVIDER` to `console`, `smtp`, or `resend`. SMTP uses `NOTIFICATION_EMAIL_FROM`, `SMTP_ADDRESS`, optional `SMTP_USERNAME` and `SMTP_PASSWORD`, and `SMTP_STARTTLS` (default `true`). Resend uses `NOTIFICATION_EMAIL_FROM` and `RESEND_API_KEY`. The default `console` provider records delivery in the local log. `NOTIFICATION_INTERVAL` sets the retry and reminder scan cadence.
 
 The Operations tab shows source poll history and recent error rates, outbox lag, and dead-letter replay. The corresponding authenticated routes are `GET /api/v1/ops/sources`, `GET /api/v1/ops/outbox`, `GET /api/v1/ops/dlq`, and `POST /api/v1/ops/dlq/{id}/replay`. Scrape `GET /metrics` on the Go backend for Prometheus counters and gauges. Both services log event correlation IDs.
+
+The Usage tab shows the input and output token counts reported by Ollama or another compatible model API. It lists individual JobPilot model requests and cumulative totals stored in Redis. Model calls made before tracking was added, and calls made directly through Ollama, are outside this history. The history contains counts and model identifiers without resume or job description text.
 
 ## Verification
 

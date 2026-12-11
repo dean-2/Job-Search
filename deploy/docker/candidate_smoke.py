@@ -94,9 +94,14 @@ class TestModelEndpoint(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         document = json.loads(body["messages"][1]["content"])
         posting = document.get("job")
-        if self.path != "/v1/chat/completions" or body["response_format"] != {
-            "type": "json_object"
-        }:
+        response_format = body["response_format"]
+        schema_format = response_format.get("json_schema", {})
+        supported = response_format == {"type": "json_object"} or (
+            response_format.get("type") == "json_schema"
+            and schema_format.get("strict") is True
+            and schema_format.get("schema", {}).get("type") == "object"
+        )
+        if self.path != "/v1/chat/completions" or not supported:
             self.send_json(422, {"error": "unexpected test fixture request"})
             return
         if body["model"] == "fixture-generation" and "verified_claims" in document:
@@ -119,7 +124,12 @@ class TestModelEndpoint(BaseHTTPRequestHandler):
                         "finish_reason": "stop",
                         "message": {"content": json.dumps(extracted)},
                     }
-                ]
+                ],
+                "usage": {
+                    "prompt_tokens": 100,
+                    "completion_tokens": 25,
+                    "total_tokens": 125,
+                },
             },
         )
 

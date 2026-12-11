@@ -1,6 +1,10 @@
+import asyncio
+import json
 from base64 import b64encode
 from io import BytesIO
 
+import httpx
+import pytest
 from fastapi.testclient import TestClient
 from pypdf import PdfWriter
 from pypdf.generic import (
@@ -11,7 +15,7 @@ from pypdf.generic import (
 
 from app.api.main import create_app
 from app.core.config import Settings
-from app.llm.router import Router
+from app.llm.router import ChatCompletionsProvider, Router
 from app.parser.documents import PDF
 from app.parser.service import ResumeParser
 
@@ -47,10 +51,12 @@ class FixtureProvider:
     def __init__(self, *, invalid=False):
         self.invalid = invalid
 
-    async def generate_json(self, *, model, system, user):
+    async def generate_json(self, *, model, system, user, schema, operation):
         assert model == "test-extract"
         assert "untrusted data" in system
         assert "Test Operator" in user
+        assert "candidate" in schema["properties"]
+        assert operation == "resume_import"
         if self.invalid:
             return '{"candidate": {}, "surprise": true}'
         return (
@@ -97,3 +103,43 @@ def test_model_output_is_validated(monkeypatch):
             headers=AUTH,
         )
         assert response.status_code == 502
+
+
+@pytest.mark.parametrize("use_json_schema", [False, True])
+def test_chat_completions_response_format(use_json_schema):
+    schema = {"type": "object", "properties": {"name": {"type": "string"}}}
+
+    def respond(request):
+        response_format = json.loads(request.content)["response_format"]
+        assert "Authorization" not in request.headers
+        if use_json_schema:
+            assert response_format["type"] == "json_schema"
+            assert response_format["json_schema"]["schema"] == schema
+        else:
+            assert response_format == {"type": "json_object"}
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {"finish_reason": "stop", "message": {"content": '{"name":"Test"}'}}
+                ]
+            },
+        )
+
+    async def complete():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            provider = ChatCompletionsProvider(
+                client,
+                "http://local-model.test/chat/completions",
+                None,
+                use_json_schema,
+            )
+            return await provider.generate_json(
+                model="local-test",
+                system="Return JSON",
+                user="Test",
+                schema=schema,
+                operation="resume_import",
+            )
+
+    assert asyncio.run(complete()) == '{"name":"Test"}'

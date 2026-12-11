@@ -40,6 +40,7 @@ func (service *Service) Register(mux *http.ServeMux, credentials *auth.Service) 
 	mux.Handle("GET /api/v1/ops/sources", credentials.Require(http.HandlerFunc(service.sources)))
 	mux.Handle("GET /api/v1/ops/outbox", credentials.Require(http.HandlerFunc(service.outbox)))
 	mux.Handle("GET /api/v1/ops/dlq", credentials.Require(http.HandlerFunc(service.deadLetters)))
+	mux.Handle("GET /api/v1/ops/usage", credentials.Require(http.HandlerFunc(service.usage)))
 	mux.Handle("POST /api/v1/ops/dlq/{id}/replay", credentials.Require(http.HandlerFunc(service.replay)))
 	mux.HandleFunc("GET /metrics", service.metrics)
 }

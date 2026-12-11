@@ -72,6 +72,12 @@ button:disabled { background: #52685d; cursor: wait; }
 .score-grid > div { padding: .55rem .65rem; background: #f0f5ef; border-radius: .35rem; }
 .score-grid dt { font-size: .85rem; }
 .score-grid dd { font-weight: 750; margin: .15rem 0 0; }
+.usage-heading { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: .75rem; }
+.usage-table { overflow-x: auto; }
+.usage-table table { width: 100%; border-collapse: collapse; text-align: left; }
+.usage-table th, .usage-table td { padding: .6rem .75rem; border-bottom: 1px solid #d9e2da; }
+.usage-table td:first-child { white-space: nowrap; }
+.usage-table :is(th, td):nth-last-child(-n+3) { text-align: right; font-variant-numeric: tabular-nums; }
 .pdf-preview { width: 100%; min-height: 30rem; border: 1px solid #d9e2da; border-radius: .4rem; margin-bottom: .6rem; }
 .evidence-list > li, .timeline > li { border-bottom: 1px solid #d9e2da; padding: .4rem 0; overflow-wrap: anywhere; }
 .dashboard-panel pre { white-space: pre-wrap; overflow-wrap: anywhere; }

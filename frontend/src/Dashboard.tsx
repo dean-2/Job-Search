@@ -9,10 +9,11 @@ import { Resumes } from './features/resumes/Resumes'
 import { Applications } from './features/applications/Applications'
 import { Notifications } from './features/notifications/Notifications'
 import { Operations } from './features/notifications/Operations'
+import { Usage } from './features/usage/Usage'
 
 const pages = [
   ['profile', 'Candidate profile'], ['jobs', 'Ranked jobs'], ['resumes', 'Resume Studio'],
-  ['applications', 'Applications'], ['notifications', 'Notifications'], ['operations', 'Operations'],
+  ['applications', 'Applications'], ['notifications', 'Notifications'], ['operations', 'Operations'], ['usage', 'Usage'],
 ] as const
 type View = typeof pages[number][0]
 
@@ -27,6 +28,7 @@ export function Dashboard({ session, username, signOut }: {
   const [candidateID, setCandidate] = useState('')
   const [resumeID, setResume] = useState('')
   const [applicationID, setApplication] = useState('')
+  const usesCandidate = view !== 'operations' && view !== 'usage'
   const api = useMemo(() => new DashboardApi(session), [session])
   const profiles = useMemo(() => new CandidateApi(session), [session])
   const load = useCallback(() => profiles.list(), [profiles])
@@ -37,8 +39,8 @@ export function Dashboard({ session, username, signOut }: {
     return () => window.removeEventListener('hashchange', onChange)
   }, [])
   useEffect(() => {
-    if (view !== 'profile') candidates.reload()
-  }, [view, candidates.reload])
+    if (usesCandidate && view !== 'profile') candidates.reload()
+  }, [view, usesCandidate, candidates.reload])
 
   const candidate = candidates.data?.find((item) => item.id === candidateID) ?? candidates.data?.[0]
   function go(page: View) {
@@ -60,7 +62,7 @@ export function Dashboard({ session, username, signOut }: {
       </div>
     </aside>
     <main className="dashboard-content">
-      {view !== 'profile' && view !== 'operations' && <div className="dashboard-top">
+      {usesCandidate && view !== 'profile' && <div className="dashboard-top">
         {candidates.error && <p className="error" role="alert">{candidates.error}</p>}
         {!!candidates.data?.length && <label>Active candidate
           <select value={candidate?.id ?? ''} onChange={(event) => {
@@ -78,6 +80,7 @@ export function Dashboard({ session, username, signOut }: {
         selected={applicationID} select={setApplication} openResume={openResume} />}
       {view === 'notifications' && <Notifications key={candidate?.id} api={api} candidate={candidate?.id ?? ''} />}
       {view === 'operations' && <Operations api={api} />}
+      {view === 'usage' && <Usage api={api} />}
     </main>
   </div>
 }

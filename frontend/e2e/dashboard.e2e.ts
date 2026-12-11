@@ -85,6 +85,15 @@ test('sign in, verify a resume draft, preview documents, and approve an applicat
   await expect(page.getByRole('heading', { name: 'Workflow queue' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Source health' })).toBeVisible()
 
+  await page.getByRole('link', { name: 'Usage' }).click()
+  await expect(page.getByRole('heading', { name: 'Model token totals' })).toBeVisible()
+  const importUsage = page.getByRole('row').filter({ hasText: 'Resume import' }).first()
+  await expect(importUsage.getByRole('cell', { name: 'fixture-extraction' })).toBeVisible()
+  await expect(importUsage.getByRole('cell', { name: '125', exact: true })).toBeVisible()
+  const usage = await (await request.get('/api/v1/ops/usage', { headers })).json()
+  expect(usage.totals.total_tokens).toBe(usage.totals.requests * 125)
+  expect(usage.totals.requests).toBeGreaterThan(0)
+
   await page.setViewportSize({ width: 390, height: 844 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   await page.getByRole('button', { name: 'Sign out' }).click()

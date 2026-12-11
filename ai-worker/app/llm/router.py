@@ -1,11 +1,12 @@
 import json
 from dataclasses import dataclass, field
-from typing import Literal, Protocol
+from typing import Any, Literal, Protocol
 
 import httpx
 from pydantic import SecretStr
 
 from app.llm.embedding import Embedder, TokenEmbedder
+from app.llm.usage import Operation, UsageRecorder
 
 Tier = Literal["extraction", "generation"]
 
@@ -15,7 +16,15 @@ class ModelUnavailable(Exception):
 
 
 class Provider(Protocol):
-    async def generate_json(self, *, model: str, system: str, user: str) -> str: ...
+    async def generate_json(
+        self,
+        *,
+        model: str,
+        system: str,
+        user: str,
+        schema: dict[str, Any],
+        operation: Operation,
+    ) -> str: ...
 
 
 @dataclass(frozen=True)
@@ -28,11 +37,21 @@ class Router:
     def embed(self, text: str) -> list[float]:
         return self.embedder.encode(text)
 
-    async def generate_json(self, *, tier: Tier, system: str, user: str) -> str:
+    async def generate_json(
+        self,
+        *,
+        tier: Tier,
+        system: str,
+        user: str,
+        schema: dict[str, Any],
+        operation: Operation,
+    ) -> str:
         model = self.extraction_model if tier == "extraction" else self.generation_model
         if not model:
             raise ModelUnavailable("Model tier is not configured")
-        return await self.provider.generate_json(model=model, system=system, user=user)
+        return await self.provider.generate_json(
+            model=model, system=system, user=user, schema=schema, operation=operation
+        )
 
 
 @dataclass(frozen=True)
@@ -40,11 +59,31 @@ class ChatCompletionsProvider:
     client: httpx.AsyncClient
     endpoint: str
     api_key: SecretStr | None
+    use_json_schema: bool = False
+    usage: UsageRecorder | None = None
 
-    async def generate_json(self, *, model: str, system: str, user: str) -> str:
+    async def generate_json(
+        self,
+        *,
+        model: str,
+        system: str,
+        user: str,
+        schema: dict[str, Any],
+        operation: Operation,
+    ) -> str:
         headers = {}
         if self.api_key is not None:
             headers["Authorization"] = f"Bearer {self.api_key.get_secret_value()}"
+        response_format: dict[str, Any] = {"type": "json_object"}
+        if self.use_json_schema:
+            response_format = {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "jobpilot_response",
+                    "schema": schema,
+                    "strict": True,
+                },
+            }
         try:
             async with self.client.stream(
                 "POST",
@@ -52,7 +91,7 @@ class ChatCompletionsProvider:
                 headers=headers,
                 json={
                     "model": model,
-                    "response_format": {"type": "json_object"},
+                    "response_format": response_format,
                     "messages": [
                         {"role": "system", "content": system},
                         {"role": "user", "content": user},
@@ -65,7 +104,10 @@ class ChatCompletionsProvider:
                     received.extend(chunk)
                     if len(received) > 1024 * 1024:
                         raise ModelUnavailable("Model response exceeded its size limit")
-            choice = json.loads(received)["choices"][0]
+            completion = json.loads(received)
+            if isinstance(completion, dict) and self.usage is not None:
+                await self.usage.record(model, operation, completion.get("usage"))
+            choice = completion["choices"][0]
             message = choice["message"]
             content = message["content"]
             if (

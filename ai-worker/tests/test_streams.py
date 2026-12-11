@@ -9,6 +9,7 @@ from uuid import uuid4
 import pytest
 from redis.asyncio import Redis
 
+from app.llm import usage
 from app.streams.consumer import Consumer, ConsumerConfig
 from app.streams.models import DEAD_LETTERS, JDRequestEnvelope, decode
 from app.streams.publish import publish
@@ -53,6 +54,49 @@ def test_python_consumer_recovers_pending_messages():
     if not url:
         pytest.skip("set JOBPILOT_TEST_REDIS_URL to exercise Redis Streams")
     asyncio.run(exercise_redis(url))
+
+
+def test_model_usage_counts_requests_and_tokens(monkeypatch):
+    url = os.getenv("JOBPILOT_TEST_REDIS_URL")
+    if not url:
+        pytest.skip("set JOBPILOT_TEST_REDIS_URL to exercise usage tracking")
+    namespace = f"jobpilot:test:usage:{uuid4()}"
+    monkeypatch.setattr(usage, "REQUESTS", f"{namespace}:requests")
+    monkeypatch.setattr(usage, "TOTALS", f"{namespace}:totals")
+
+    async def exercise():
+        async with Redis.from_url(url, decode_responses=True) as client:
+            recorder = usage.UsageRecorder(client)
+            try:
+                await recorder.record("local", "resume_import", None)
+                await recorder.record("local", "resume_import", {"prompt_tokens": True})
+                await asyncio.gather(
+                    recorder.record(
+                        "local",
+                        "resume_import",
+                        {"prompt_tokens": 12, "completion_tokens": 5},
+                    ),
+                    recorder.record(
+                        "local",
+                        "job_analysis",
+                        {"prompt_tokens": 8, "completion_tokens": 3},
+                    ),
+                )
+                rows = await client.xrange(usage.REQUESTS)
+                assert {row["operation"] for _, row in rows} == {
+                    "resume_import",
+                    "job_analysis",
+                }
+                assert len(rows) == 2
+                assert await client.hgetall(usage.TOTALS) == {
+                    "requests": "2",
+                    "input_tokens": "20",
+                    "output_tokens": "8",
+                }
+            finally:
+                await client.delete(usage.REQUESTS, usage.TOTALS)
+
+    asyncio.run(exercise())
 
 
 async def exercise_redis(url):

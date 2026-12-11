@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"log/slog"
 	"strings"
 
@@ -18,8 +19,9 @@ import (
 )
 
 var (
-	ErrNotFound = errors.New("resume or eligible verified match was not found")
-	ErrNotReady = errors.New("resume is not ready for download")
+	ErrNotFound        = errors.New("resume or eligible verified match was not found")
+	ErrNotReady        = errors.New("resume is not ready for download")
+	errArtifactInvalid = errors.New("invalid stored resume artifact")
 )
 
 type Service struct {
@@ -180,6 +182,9 @@ func (service *Service) Handle(ctx context.Context, envelope events.Envelope) er
 				!verifyLetter(result.CoverLetter, name, title, company, needsLetter, result.Claims) {
 				result.Report.Failure = "claim_integrity_failed"
 			} else if err := service.checkArtifacts(result); err != nil {
+				if !errors.Is(err, errArtifactInvalid) && !errors.Is(err, fs.ErrNotExist) {
+					return err
+				}
 				result.Report.Failure = "document_storage_validation_failed"
 			}
 		}
@@ -214,11 +219,14 @@ func (service *Service) checkArtifacts(result events.ResumeResult) error {
 		data := make([]byte, len(prefix))
 		_, readErr := io.ReadFull(reader, data)
 		closeErr := reader.Close()
+		if errors.Is(readErr, io.EOF) || errors.Is(readErr, io.ErrUnexpectedEOF) {
+			return errArtifactInvalid
+		}
 		if err := errors.Join(readErr, closeErr); err != nil {
 			return err
 		}
 		if !strings.HasPrefix(string(data), prefix) {
-			return errors.New("invalid stored document")
+			return errArtifactInvalid
 		}
 	}
 	return nil

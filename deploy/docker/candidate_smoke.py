@@ -102,6 +102,9 @@ class TestModelEndpoint(BaseHTTPRequestHandler):
         if body["model"] == "fixture-generation" and "verified_claims" in document:
             extracted = resume_fixture(document)
         elif posting and "JOBPILOT MATCH FIXTURE" in posting["description"]:
+            if "untrusted data" not in body["messages"][0]["content"]:
+                self.send_json(422, {"error": "missing untrusted-data boundary"})
+                return
             extracted = jd_fixture(posting)
         elif document.get("resume_text") == TEXT:
             extracted = model_fixture()

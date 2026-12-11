@@ -83,11 +83,11 @@ func run(log *slog.Logger) error {
 		return fmt.Errorf("initialize job source registry: %w", err)
 	}
 	go jobs.Schedule(ctx, cfg.DiscoveryPollInterval)
-	documents, err := storage.NewLocal(cfg.DocumentRoot)
+	documents, closeDocuments, err := openDocuments(startup, cfg)
 	if err != nil {
 		return fmt.Errorf("open document storage: %w", err)
 	}
-	defer documents.Close()
+	defer closeDocuments()
 
 	credentials := auth.New(cfg.AuthUsername, cfg.AuthPasswordHash, cfg.JWTSecret, cfg.JWTTTL)
 	worker, err := aiclient.New(cfg.AIWorkerURL, cfg.AIWorkerToken, cfg.AIWorkerTimeout)
@@ -143,6 +143,24 @@ func run(log *slog.Logger) error {
 		defer cancel()
 		return server.Shutdown(shutdown)
 	}
+}
+
+func openDocuments(ctx context.Context, cfg config.Config) (storage.DocumentStorage, func(), error) {
+	if cfg.StorageBackend == "s3" {
+		store, err := storage.NewS3(ctx, storage.S3Config{
+			Endpoint: cfg.S3Endpoint, Bucket: cfg.S3Bucket, Region: cfg.S3Region, AccessKey: cfg.S3AccessKey,
+			SecretKey: cfg.S3SecretKey, SessionToken: cfg.S3SessionToken, AllowHTTP: cfg.S3AllowHTTP,
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		return store, func() {}, nil
+	}
+	store, err := storage.NewLocal(cfg.DocumentRoot)
+	if err != nil {
+		return nil, nil, err
+	}
+	return store, func() { _ = store.Close() }, nil
 }
 
 func routes(credentials *auth.Service, pingDB, pingRedis func(context.Context) error) *http.ServeMux {

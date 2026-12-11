@@ -4,7 +4,7 @@ JobPilot discovers permitted job listings and tailors resumes from verified cand
 
 ## Local development
 
-Install Docker Engine with Compose v2 or later, Go 1.25 or later, Python 3.11 or later, and Node 22.12 or later.
+Install Docker Engine with Compose v2 or later, Go 1.27.5 or later, Python 3.11 or later, and Node 22.12 or later.
 
 From the repository root, generate a local environment and save the printed development password.
 
@@ -100,3 +100,5 @@ Use `docker compose --profile full down` to stop the stack and retain developmen
 
 - [Architecture](docs/architecture.md)
 - [Implementation plan](docs/implementation-plan.md)
+- [Production deployment](docs/deployment.md)
+- [PostgreSQL backup and restore](docs/backup-restore.md)

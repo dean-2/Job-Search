@@ -19,3 +19,5 @@ The dashboard provides profile editing, ranked matches, artifact review, and app
 Go records dashboard and email notices when it commits strong matches and ready resumes. A periodic scan finds tracked deadlines that enter their configured reminder window. The email queue retains the selected verified recipient and checks preferences before delivery. Failed delivery is retried with bounded backoff. Redis replay moves a selected dead letter back to its original stream in one operation while the workflow retains its original idempotency keys.
 
 The operations API reads poll history, outbox age, and the dead-letter stream. Both runtimes include the same correlation ID when publishing and handling workflow events. Go exposes counters and gauges in the Prometheus text format. [Prometheus exposition format](https://prometheus.io/docs/instrumenting/exposition_formats/)
+
+Development stores documents on a local volume. Production selects a private S3-compatible bucket through the same storage interfaces. Go and Python share object keys and access the bucket directly. The worker still has no PostgreSQL connection or credentials. [Production topology](deployment.md)

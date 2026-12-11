@@ -20,6 +20,14 @@ type Config struct {
 	DatabaseURL           string
 	RedisURL              string
 	DocumentRoot          string
+	StorageBackend        string
+	S3Endpoint            string
+	S3Bucket              string
+	S3Region              string
+	S3AccessKey           string
+	S3SecretKey           string
+	S3SessionToken        string
+	S3AllowHTTP           bool
 	AuthUsername          string
 	AuthPasswordHash      string
 	JWTSecret             []byte
@@ -55,6 +63,13 @@ func load(get func(string) string) (Config, error) {
 		DatabaseURL:      get("DATABASE_URL"),
 		RedisURL:         get("REDIS_URL"),
 		DocumentRoot:     get("DOCUMENT_ROOT"),
+		StorageBackend:   setting(get, "STORAGE_BACKEND", "local"),
+		S3Endpoint:       get("S3_ENDPOINT"),
+		S3Bucket:         get("S3_BUCKET"),
+		S3Region:         setting(get, "S3_REGION", "us-east-1"),
+		S3AccessKey:      get("S3_ACCESS_KEY"),
+		S3SecretKey:      get("S3_SECRET_KEY"),
+		S3SessionToken:   get("S3_SESSION_TOKEN"),
 		AuthUsername:     get("AUTH_USERNAME"),
 		AuthPasswordHash: get("AUTH_PASSWORD_HASH"),
 		JWTSecret:        []byte(get("AUTH_JWT_SECRET")),
@@ -89,7 +104,10 @@ func load(get func(string) string) (Config, error) {
 	if _, err := redis.ParseURL(cfg.RedisURL); err != nil {
 		return Config{}, errors.New("REDIS_URL must be a Redis URL")
 	}
-	if strings.TrimSpace(cfg.DocumentRoot) == "" {
+	if cfg.StorageBackend != "local" && cfg.StorageBackend != "s3" {
+		return Config{}, errors.New("STORAGE_BACKEND must be local or s3")
+	}
+	if cfg.StorageBackend == "local" && strings.TrimSpace(cfg.DocumentRoot) == "" {
 		return Config{}, errors.New("DOCUMENT_ROOT is required")
 	}
 	if strings.TrimSpace(cfg.AuthUsername) == "" {
@@ -139,6 +157,10 @@ func load(get func(string) string) (Config, error) {
 	cfg.SMTPStartTLS, err = strconv.ParseBool(setting(get, "SMTP_STARTTLS", "true"))
 	if err != nil {
 		return Config{}, errors.New("SMTP_STARTTLS must be a boolean")
+	}
+	cfg.S3AllowHTTP, err = strconv.ParseBool(setting(get, "S3_ALLOW_HTTP", "false"))
+	if err != nil {
+		return Config{}, errors.New("S3_ALLOW_HTTP must be a boolean")
 	}
 	return cfg, nil
 }

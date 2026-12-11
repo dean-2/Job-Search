@@ -1,6 +1,8 @@
 import asyncio
 import json
 import os
+import subprocess
+import sys
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -103,6 +105,85 @@ async def exercise_redis(url):
             assert callbacks.count(good.event_id) == 1
             assert callbacks.count(bad.event_id) == 2
             assert (await client.xpending(cfg.stream, cfg.group))["pending"] == 0
+        finally:
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+
+
+def test_worker_process_crash_recovers_pending_message():
+    url = os.getenv("JOBPILOT_TEST_REDIS_URL")
+    if not url:
+        pytest.skip("set JOBPILOT_TEST_REDIS_URL to exercise a worker process crash")
+    asyncio.run(crash_worker(url))
+
+
+async def crash_worker(url):
+    stream = f"stream:jobpilot:crash-test:{uuid4()}"
+    marker = f"{stream}:started"
+    program = """
+import asyncio
+import os
+import sys
+from redis.asyncio import Redis
+from app.streams.consumer import Consumer, ConsumerConfig
+
+async def main():
+    stream, marker = sys.argv[1:]
+    async with Redis.from_url(os.environ["JOBPILOT_TEST_REDIS_URL"]) as cache:
+        worker = Consumer(cache, ConsumerConfig(
+            stream, "crash", "first", claim_idle=1.2, handler_timeout=0.8,
+            initial_backoff=0.01, max_backoff=0.02,
+        ))
+        async def handle(event):
+            await cache.set(marker, str(event.event_id), ex=20)
+            await asyncio.sleep(60)
+        await worker.run(handle)
+
+asyncio.run(main())
+"""
+    async with Redis.from_url(url) as client:
+        event = decode(json.dumps(envelope()).encode())
+        await publish(client, stream, event)
+        worker = subprocess.Popen([sys.executable, "-c", program, stream, marker])
+        try:
+            async with asyncio.timeout(10):
+                while not await client.get(marker):
+                    if worker.poll() is not None:
+                        pytest.fail(
+                            "the first worker exited before starting its handler"
+                        )
+                    await asyncio.sleep(0.02)
+                worker.terminate()
+                await asyncio.to_thread(worker.wait, 5)
+        finally:
+            if worker.poll() is None:
+                worker.kill()
+                await asyncio.to_thread(worker.wait, 5)
+        recovered = asyncio.Event()
+        replacement = Consumer(
+            client,
+            ConsumerConfig(
+                stream,
+                "crash",
+                "replacement",
+                claim_idle=1.2,
+                handler_timeout=0.8,
+                initial_backoff=0.01,
+                max_backoff=0.02,
+            ),
+        )
+
+        async def handle(received):
+            assert received.event_id == event.event_id
+            recovered.set()
+
+        task = asyncio.create_task(replacement.run(handle))
+        try:
+            async with asyncio.timeout(8):
+                await recovered.wait()
+                while (await client.xpending(stream, "crash"))["pending"]:
+                    await asyncio.sleep(0.02)
         finally:
             task.cancel()
             with pytest.raises(asyncio.CancelledError):

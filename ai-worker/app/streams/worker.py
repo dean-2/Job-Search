@@ -14,6 +14,7 @@ from app.generator.models import REQUEST
 from app.generator.service import Generator
 from app.llm.router import Router
 from app.storage.documents import LocalStorage
+from app.storage.s3 import S3Storage
 from app.streams.consumer import Consumer, ConsumerConfig, Handler
 from app.streams.models import REQUESTS
 
@@ -42,12 +43,17 @@ async def analysis_worker(settings: Settings, router: Router) -> AsyncIterator[N
         )
         analyzer = Analyzer(router, cache)
         generator = None
-        if settings.document_root is not None:
+        if settings.storage_backend == "s3" or settings.document_root is not None:
+            storage = (
+                S3Storage(settings)
+                if settings.storage_backend == "s3"
+                else LocalStorage(settings.document_root)
+            )
             generator = Generator(
                 router,
                 cache,
                 Compiler(settings.pdflatex_binary),
-                LocalStorage(settings.document_root),
+                storage,
                 settings.resume_template_path,
             )
 

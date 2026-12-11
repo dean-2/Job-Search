@@ -1,0 +1,80 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: jobpilot
+      POSTGRES_DB: jobpilot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set test database password}
+    ports:
+      - "127.0.0.1:5433:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "jobpilot", "-d", "jobpilot"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "127.0.0.1:6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  objectstore:
+    image: localstack/localstack:4.9.2
+    environment:
+      SERVICES: s3
+    ports:
+      - "127.0.0.1:4567:4566"
+    volumes:
+      - ./init-objectstore.py:/etc/localstack/init/ready.d/init-objectstore.py:ro
+    healthcheck:
+      test: ["CMD-SHELL", "awslocal s3api head-bucket --bucket jobpilot-documents"]
+      interval: 5s
+      timeout: 4s
+      retries: 40
+
+  candidate-test-provider:
+    image: python:3.11-slim
+    user: "10001:10001"
+    command: ["python", "-B", "/tests/candidate_smoke.py", "--provider"]
+    volumes:
+      - ./:/tests:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/health', timeout=2)"]
+      interval: 3s
+      timeout: 2s
+      retries: 15
+
+  test-mail:
+    image: axllent/mailpit:v1.27.4
+    user: "10001:10001"
+    ports:
+      - "127.0.0.1:8026:8025"
+
+  backend:
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      objectstore: { condition: service_healthy }
+      test-mail: { condition: service_started }
+    environment:
+      NOTIFICATION_INTERVAL: 500ms
+      NOTIFICATION_EMAIL_PROVIDER: smtp
+      NOTIFICATION_EMAIL_FROM: jobpilot@example.test
+      SMTP_ADDRESS: test-mail:1025
+      SMTP_STARTTLS: "false"
+    ports:
+      - "127.0.0.1:8180:8080"
+
+  ai-worker:
+    depends_on:
+      objectstore: { condition: service_healthy }
+      candidate-test-provider: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    ports:
+      - "127.0.0.1:8100:8000"

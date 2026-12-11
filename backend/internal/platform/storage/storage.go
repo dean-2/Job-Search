@@ -1,10 +1,13 @@
 package storage
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"strings"
 )
 
@@ -43,30 +46,35 @@ func (local *Local) Delete(key string) error {
 }
 
 func validKey(key string) bool {
-	return key != "." && fs.ValidPath(key) && !strings.ContainsAny(key, "\\:")
+	return key != "." && fs.ValidPath(key) && !strings.ContainsAny(key, "\\:\x00") &&
+		!strings.HasPrefix(key, ".jobpilot-") && !strings.Contains(key, "/.jobpilot-")
 }
 
 // Put creates a document once. Keys are relative to the storage root.
-func (local *Local) Put(key string, content io.Reader) (err error) {
+func (local *Local) Put(key string, content io.Reader) error {
 	if !validKey(key) {
 		return ErrInvalidKey
 	}
-	dir, _, nested := strings.Cut(key, "/")
-	if nested {
-		dir = key[:strings.LastIndexByte(key, '/')]
-		if err := local.root.MkdirAll(dir, 0o700); err != nil {
-			return err
-		}
+	dir := path.Dir(key)
+	if err := local.root.MkdirAll(dir, 0o700); err != nil {
+		return err
 	}
-	file, err := local.root.OpenFile(key, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	var id [16]byte
+	_, _ = rand.Read(id[:])
+	staging := path.Join(dir, ".jobpilot-"+hex.EncodeToString(id[:]))
+	file, err := local.root.OpenFile(staging, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err
 	}
-	_, copyErr := io.Copy(file, content)
+	defer func() { _ = local.root.Remove(staging) }()
+	amount, copyErr := io.Copy(file, io.LimitReader(content, maxDocumentSize+1))
 	if err = errors.Join(copyErr, file.Close()); err != nil {
-		err = errors.Join(err, local.root.Remove(key))
+		return err
 	}
-	return err
+	if amount > maxDocumentSize {
+		return ErrDocumentTooLarge
+	}
+	return local.root.Link(staging, key)
 }
 
 func (local *Local) Open(key string) (io.ReadCloser, error) {

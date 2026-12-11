@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlsplit
 
 from pydantic import Field, HttpUrl, SecretStr, field_validator, model_validator
@@ -16,6 +17,14 @@ class Settings(BaseSettings):
     llm_timeout_seconds: float = Field(default=20, ge=1, le=110)
     redis_url: str = ""
     document_root: Path | None = None
+    storage_backend: Literal["local", "s3"] = "local"
+    s3_endpoint: str = ""
+    s3_bucket: str = ""
+    s3_region: str = "us-east-1"
+    s3_access_key: SecretStr = SecretStr("")
+    s3_secret_key: SecretStr = SecretStr("")
+    s3_session_token: SecretStr = SecretStr("")
+    s3_allow_http: bool = False
     resume_template_path: Path = (
         Path(__file__).resolve().parents[2]
         / "templates"
@@ -24,6 +33,28 @@ class Settings(BaseSettings):
         / "resume.tex"
     )
     pdflatex_binary: str = "pdflatex"
+
+    @model_validator(mode="after")
+    def validate_storage(self):
+        if self.storage_backend == "local":
+            return self
+        endpoint = urlsplit(self.s3_endpoint)
+        if (
+            (
+                endpoint.scheme != "https"
+                and not (endpoint.scheme == "http" and self.s3_allow_http)
+            )
+            or not endpoint.hostname
+            or endpoint.username is not None
+            or endpoint.path not in {"", "/"}
+            or endpoint.query
+            or endpoint.fragment
+            or not self.s3_bucket
+            or not self.s3_access_key.get_secret_value()
+            or not self.s3_secret_key.get_secret_value()
+        ):
+            raise ValueError("invalid S3 document storage settings")
+        return self
 
     @field_validator("redis_url")
     @classmethod

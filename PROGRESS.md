@@ -105,7 +105,7 @@ Completed and verified locally on 11 December 2026 in commit `b5e012096f03f29859
 
 ## Milestone 6 — Notifications and operations
 
-Completed and verified locally on 11 December 2026.
+Completed and verified locally on 11 December 2026 in commit `c7c772316b6c8fcd1934c765c344b070110de002`.
 
 - Migration `000006_notifications_domain` adds notifications, preferences, and tracked application deadlines. PostgreSQL deduplicates notifications across retried workflow events.
 - The Go service records dashboard notifications and queues optional email for matching, ready resumes, and deadlines. The default console provider and configurable SMTP and Resend adapters share the same interface. Preferences control email, the minimum score, resume alerts, and reminder timing.
@@ -118,3 +118,20 @@ Completed and verified locally on 11 December 2026.
 - The discovery scheduler advanced a real PostgreSQL poll record. The full-stack integration delivered all three notification types over SMTP to Mailpit and to the dashboard. It also verified read status, source health, Prometheus metrics, and Redis dead-letter replay.
 - The browser suite verified the notifications feed, preferences, and operations views. Foundation, candidate, matching, resume, and application checks also passed on the rebuilt stack.
 - Ten workflow correlation IDs matched across the live Go and Python logs.
+
+## Milestone 7 — Release verification, security, and production deployment
+
+Completed and verified locally on 11 December 2026.
+
+- Production Compose runs the dashboard, Go API, and Python worker as non-root with read-only root filesystems. It keeps the API and worker private and connects to externally managed PostgreSQL, Redis, and S3-compatible storage. The dashboard proxy limits authentication requests and sets browser security headers.
+- Both services support `STORAGE_BACKEND=s3` and the shared `S3_*` settings. S3 uses TLS by default. Go uploads use conditional writes, and each worker generation writes artifacts under a new key prefix. Local storage publishes complete artifacts atomically.
+- The [deployment guide](docs/deployment.md) covers managed services and production settings. The [backup and restore runbook](docs/backup-restore.md) covers PostgreSQL restore, object recovery, and verification. CI runs the production verification script with disposable dependencies.
+- Updated Go, Go dependencies, and Python tooling and dependencies to resolve advisories identified during verification.
+
+### Verification
+
+- The production Compose suite exercised DOCX upload, candidate verification, job discovery and analysis, matching, restricted LaTeX generation and PDF validation, dashboard approval, and notifications. It used real PostgreSQL, Redis, TeX Live, LocalStack, Mailpit, and headless Edge. An HTTP fixture supplied controlled model responses.
+- Tests covered Redis worker process termination and reclaim, duplicate events, invalid authentication, oversized and invalid uploads, malformed and instruction-bearing job descriptions, storage traversal and overwrite protection, and bounded regeneration after LaTeX overflow.
+- The release script checked DOCX, PDF, and TeX objects in S3, confirmed runtime container and TeX restrictions, and restored a PostgreSQL dump into a separate database. Restored workflow record counts matched the source database.
+- Go vet and race-enabled tests, Ruff and all 16 Python tests, TypeScript, Vitest (3 tests), and the frontend build passed. The local symlink confinement test passed in Linux because Windows test execution lacked symlink creation privileges.
+- Govulncheck, pip-audit, and npm audit reported zero known vulnerabilities in the audited code and dependencies. Pip-audit skipped the local worker package because it is absent from PyPI.

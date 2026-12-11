@@ -106,6 +106,8 @@ jobs:
           npm --prefix frontend ci
           npm --prefix frontend exec -- playwright install --with-deps chromium
           npm --prefix frontend run test:e2e
+      - name: Verify the production topology and PostgreSQL restore
+        run: python3 deploy/docker/verify_release.py --browser
       - name: Show service logs on failure
         if: failure()
         run: docker compose -f docker-compose.yml -f deploy/docker/compose.candidate-test.yml --profile full logs

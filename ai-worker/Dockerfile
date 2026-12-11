@@ -10,7 +10,8 @@ RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.l
 COPY pyproject.toml ./
 COPY app ./app
 COPY templates ./templates
-RUN pip install --no-cache-dir .
+RUN python -m pip install --no-cache-dir --upgrade "pip>=26.2" "setuptools>=84.2.1" \
+    && python -m pip install --no-cache-dir .
 USER 10001:10001
 EXPOSE 8000
 CMD ["uvicorn", "app.api.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--log-config", "/app/app/core/logging.json"]

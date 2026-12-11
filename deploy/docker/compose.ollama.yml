@@ -1,0 +1,31 @@
+services:
+  ollama:
+    image: ollama/ollama:latest
+    environment:
+      JOBPILOT_OLLAMA_MODEL: ${JOBPILOT_OLLAMA_MODEL:-llama3.2:latest}
+      OLLAMA_NO_CLOUD: "1"
+      OLLAMA_CONTEXT_LENGTH: "8192"
+      OLLAMA_KEEP_ALIVE: "30m"
+    volumes:
+      - ollama_models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+  ai-worker:
+    environment:
+      LLM_ENDPOINT: http://ollama:11434/v1/chat/completions
+      LLM_API_KEY: ""
+      LLM_USE_JSON_SCHEMA: "true"
+      LLM_EXTRACTION_MODEL: ${JOBPILOT_OLLAMA_MODEL:-llama3.2:latest}
+      LLM_GENERATION_MODEL: ${JOBPILOT_OLLAMA_MODEL:-llama3.2:latest}
+      LLM_TIMEOUT_SECONDS: "105"
+    depends_on:
+      ollama: { condition: service_healthy }
+  backend:
+    environment:
+      AI_WORKER_TIMEOUT: 115s
+
+volumes:
+  ollama_models:

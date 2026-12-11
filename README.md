@@ -2,7 +2,25 @@
 
 JobPilot discovers permitted job listings and tailors resumes from verified candidate evidence. The current implementation supports candidate drafts and verified profile history. [Milestone status](PROGRESS.md)
 
-## Local development
+## Quick start with Ollama
+
+Install Go 1.27.5 or later and start Docker with Compose v2. Run this command from the cloned repository.
+
+```text
+go -C backend run ./cmd/dev-env -start
+```
+
+On the first run, choose and confirm your dashboard password in the terminal. Sign in as `jobpilot` at [localhost:5173](http://127.0.0.1:5173) using that password. The launcher saves the password hash in the ignored `.env` and reuses the file on later runs.
+
+The first startup downloads the Ollama image and `llama3.2:latest` model. Ollama runs in Docker on the CPU and keeps the model in a Docker volume. The launcher loads the model into memory before printing the dashboard address. To use another locally supported model, set `JOBPILOT_OLLAMA_MODEL` in `.env` before running the launcher again.
+
+To stop JobPilot and Ollama, run:
+
+```text
+docker compose -f docker-compose.yml -f deploy/docker/compose.ollama.yml --profile full down
+```
+
+## Manual local setup
 
 Install Docker Engine with Compose v2 or later, Go 1.27.5 or later, Python 3.11 or later, and Node 22.12 or later.
 

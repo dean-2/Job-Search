@@ -14,15 +14,21 @@ import (
 
 func main() {
 	output := flag.String("output", ".env", "new environment file")
+	launch := flag.Bool("start", false, "start JobPilot and Ollama from the repository")
 	flag.Parse()
-	if err := create(*output); err != nil {
+	var err error
+	if *launch {
+		err = start(*output)
+	} else {
+		err = create(*output, os.Getenv("JOBPILOT_DEV_PASSWORD"))
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func create(output string) error {
-	password := os.Getenv("JOBPILOT_DEV_PASSWORD")
+func create(output, password string) error {
 	generated := password == ""
 	if generated {
 		password = secret(18)

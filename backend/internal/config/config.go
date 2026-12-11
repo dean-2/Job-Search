@@ -34,6 +34,15 @@ type Config struct {
 	OutboxPollInterval    time.Duration
 	EnableSeedSources     bool
 	ResumeMatchThreshold  float64
+	NotificationInterval  time.Duration
+	EmailProvider         string
+	EmailFrom             string
+	SMTPAddress           string
+	SMTPUsername          string
+	SMTPPassword          string
+	SMTPStartTLS          bool
+	ResendKey             string
+	ResendURL             string
 }
 
 func Load() (Config, error) {
@@ -56,6 +65,13 @@ func load(get func(string) string) (Config, error) {
 		GreenhouseURL:    setting(get, "GREENHOUSE_API_URL", "https://boards-api.greenhouse.io/v1/boards"),
 		LeverURL:         setting(get, "LEVER_API_URL", "https://api.lever.co/v0/postings"),
 		AshbyURL:         setting(get, "ASHBY_API_URL", "https://api.ashbyhq.com/posting-api/job-board"),
+		EmailProvider:    setting(get, "NOTIFICATION_EMAIL_PROVIDER", "console"),
+		EmailFrom:        get("NOTIFICATION_EMAIL_FROM"),
+		SMTPAddress:      get("SMTP_ADDRESS"),
+		SMTPUsername:     get("SMTP_USERNAME"),
+		SMTPPassword:     get("SMTP_PASSWORD"),
+		ResendKey:        get("RESEND_API_KEY"),
+		ResendURL:        setting(get, "RESEND_API_URL", "https://api.resend.com/emails"),
 	}
 	if cfg.HTTPAddr == "" {
 		cfg.HTTPAddr = "127.0.0.1:8080"
@@ -115,6 +131,14 @@ func load(get func(string) string) (Config, error) {
 	cfg.ResumeMatchThreshold, err = strconv.ParseFloat(setting(get, "RESUME_MATCH_THRESHOLD", "70"), 64)
 	if err != nil || math.IsNaN(cfg.ResumeMatchThreshold) || cfg.ResumeMatchThreshold < 0 || cfg.ResumeMatchThreshold > 100 {
 		return Config{}, errors.New("RESUME_MATCH_THRESHOLD must be between 0 and 100")
+	}
+	cfg.NotificationInterval, err = duration(get, "NOTIFICATION_INTERVAL", 5*time.Second, 100*time.Millisecond)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.SMTPStartTLS, err = strconv.ParseBool(setting(get, "SMTP_STARTTLS", "true"))
+	if err != nil {
+		return Config{}, errors.New("SMTP_STARTTLS must be a boolean")
 	}
 	return cfg, nil
 }

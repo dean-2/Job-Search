@@ -76,6 +76,8 @@ button:disabled { background: #52685d; cursor: wait; }
 .evidence-list > li, .timeline > li { border-bottom: 1px solid #d9e2da; padding: .4rem 0; overflow-wrap: anywhere; }
 .dashboard-panel pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .spaced { margin-top: 1rem; }
+.checkbox { display: flex; gap: .55rem; align-items: center; justify-content: flex-start; }
+.checkbox input { width: auto; }
 @media (max-width: 58rem) {
   .dashboard { grid-template-columns: minmax(0, 1fr); }
   .dashboard-nav { flex-direction: row; flex-wrap: wrap; align-items: center; gap: .8rem 1.15rem; border-right: 0; border-bottom: 1px solid #d9e2da; padding: .85rem; }

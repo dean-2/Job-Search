@@ -78,6 +78,7 @@ export interface Application {
   application_status: string
   allowed_statuses: string[]
   notes: string
+  deadline_at: string | null
   updated_at: string
 }
 export interface ApplicationDetail extends Application {
@@ -142,6 +143,9 @@ export class DashboardApi {
   }
   applicationNotes(id: string, notes: string) {
     return this.json<Application>(`/applications/${id}/notes`, 'PUT', { notes })
+  }
+  applicationDeadline(id: string, deadline_at: string | null) {
+    return this.json<Application>(`/applications/${id}/deadline`, 'PUT', { deadline_at })
   }
 }
 

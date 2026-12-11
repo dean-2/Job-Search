@@ -13,4 +13,7 @@ class JsonFormatter(logging.Formatter):
         }
         if record.exc_info:
             fields["exception"] = self.formatException(record.exc_info)
+        for key in ("correlation_id", "reason"):
+            if value := getattr(record, key, None):
+                fields[key] = value
         return json.dumps(fields)

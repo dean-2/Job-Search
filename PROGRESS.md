@@ -90,7 +90,7 @@ Completed and verified locally on 11 December 2026 in commit `2a16cef34faa01fb76
 
 ## Milestone 5 — Dashboard and application tracker
 
-Completed and verified locally on 11 December 2026.
+Completed and verified locally on 11 December 2026 in commit `b5e012096f03f298594f5f9de365f1f505d85b42`.
 
 - Migration `000005_applications_domain` adds application drafts, explicit status transitions, and immutable application events. Resume review status is recorded separately from generation status. Database foreign keys tie an application to its exact resume and optional cover letter.
 - Go protects the application and resume review APIs with JWT authentication. One draft is allowed per resume. The explicit approval endpoint must succeed before the operator can record a submission. JobPilot provides a link to the employer's posting and records the operator's actions.
@@ -102,3 +102,19 @@ Completed and verified locally on 11 December 2026.
 - The Compose-backed Go integration suite rejected a status change that bypassed approval and a draft request using a rejected resume. It verified idempotent draft creation, the application chain through offer, and the audit event sequence. PostgreSQL rejected a direct edit to the audit history.
 - Go vet and race-enabled tests, Ruff and all 15 Python tests, TypeScript, Vitest, and the production build passed.
 - Upgraded Vite and Vitest within their major versions. The refreshed npm audit reported zero advisories.
+
+## Milestone 6 — Notifications and operations
+
+Completed and verified locally on 11 December 2026.
+
+- Migration `000006_notifications_domain` adds notifications, preferences, and tracked application deadlines. PostgreSQL deduplicates notifications across retried workflow events.
+- The Go service records dashboard notifications and queues optional email for matching, ready resumes, and deadlines. The default console provider and configurable SMTP and Resend adapters share the same interface. Preferences control email, the minimum score, resume alerts, and reminder timing.
+- Operations shows poll history, recent errors, outbox age, and dead letters. Authenticated replay atomically returns a valid event to its original Redis stream. The Go backend exports Prometheus metrics, and Go and Python log shared workflow correlation IDs.
+- The dashboard includes notifications, preferences, application deadline editing, and operations. Email configuration and monitoring routes are documented in the README.
+
+### Verification
+
+- Go vet and race-enabled tests, Ruff and all 15 Python tests, TypeScript, Vitest, and the production build passed.
+- The discovery scheduler advanced a real PostgreSQL poll record. The full-stack integration delivered all three notification types over SMTP to Mailpit and to the dashboard. It also verified read status, source health, Prometheus metrics, and Redis dead-letter replay.
+- The browser suite verified the notifications feed, preferences, and operations views. Foundation, candidate, matching, resume, and application checks also passed on the rebuilt stack.
+- Ten workflow correlation IDs matched across the live Go and Python logs.

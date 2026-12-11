@@ -1,4 +1,21 @@
 services:
+  backend:
+    environment:
+      NOTIFICATION_INTERVAL: 500ms
+      NOTIFICATION_EMAIL_PROVIDER: smtp
+      NOTIFICATION_EMAIL_FROM: jobpilot@example.test
+      SMTP_ADDRESS: test-mail:1025
+      SMTP_STARTTLS: "false"
+    depends_on:
+      test-mail:
+        condition: service_started
+  test-mail:
+    profiles: ["full"]
+    image: axllent/mailpit:v1.27.4
+    user: "10001:10001"
+    ports:
+      - "127.0.0.1:${MAILPIT_TEST_PORT:-8025}:8025"
+    security_opt: ["no-new-privileges:true"]
   ai-worker:
     environment:
       LLM_ENDPOINT: http://candidate-test-provider:8081/v1/chat/completions

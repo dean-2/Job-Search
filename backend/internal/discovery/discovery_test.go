@@ -259,4 +259,26 @@ func TestDiscoveryWithPostgresAndRedis(t *testing.T) {
 	if _, err := service.AddURL(ctx, "https://unregistered.example.test/jobs/1"); err == nil {
 		t.Fatal("accepted an unregistered career host")
 	}
+	before, err := service.repo.source(ctx, sources[Career].ID)
+	if err != nil || before.LastPolledAt == nil {
+		t.Fatalf("initial poll timestamp unavailable: %v", err)
+	}
+	scheduler, stop := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() { defer close(done); service.Schedule(scheduler, time.Second) }()
+	defer func() { stop(); <-done }()
+	for {
+		after, err := service.repo.source(ctx, sources[Career].ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if after.LastPolledAt != nil && after.LastPolledAt.After(*before.LastPolledAt) {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("nothing was polled by the scheduler")
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
 }

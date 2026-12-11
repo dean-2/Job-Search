@@ -65,6 +65,13 @@ function ApplicationPanel({ api, id, reloadList, openResume }: {
     void run(() => api.applicationNotes(id, String(data.get('notes') ?? '')))
   }
 
+  function deadline(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    const value = String(data.get('deadline') ?? '')
+    void run(async () => api.applicationDeadline(id, value ? new Date(value).toISOString() : null))
+  }
+
   return <section className="dashboard-panel" aria-label="Application details">
     {detail.loading && !item && <p role="status">Loading application…</p>}
     {(detail.error || error) && <p className="error" role="alert">{detail.error || error}</p>}
@@ -86,6 +93,12 @@ function ApplicationPanel({ api, id, reloadList, openResume }: {
         <label>Notes<textarea defaultValue={item.notes} maxLength={8000} name="notes" /></label>
         <button type="submit" className="secondary" disabled={busy}>Save notes</button>
       </form>
+      <form className="spaced" onSubmit={deadline}>
+        <label>Application deadline
+          <input key={item.deadline_at ?? 'none'} name="deadline" type="datetime-local" defaultValue={localDate(item.deadline_at)} />
+        </label>
+        <button type="submit" className="secondary" disabled={busy}>Save deadline</button>
+      </form>
       <h3>Activity</h3>
       <ol className="timeline">
         {item.events.map((event) => <li key={event.id}>
@@ -97,4 +110,10 @@ function ApplicationPanel({ api, id, reloadList, openResume }: {
       </ol>
     </>}
   </section>
+}
+
+function localDate(value: string | null) {
+  if (!value) return ''
+  const date = new Date(value)
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
 }

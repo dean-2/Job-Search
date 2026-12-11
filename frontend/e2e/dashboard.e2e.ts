@@ -75,6 +75,16 @@ test('sign in, verify a resume draft, preview documents, and approve an applicat
   await page.getByRole('button', { name: 'Save notes' }).click()
   await expect(page.getByText('Notes updated', { exact: true })).toBeVisible()
 
+  await page.getByRole('link', { name: 'Notifications' }).click()
+  await expect(page.getByText(/Resume ready: Backend Engineer Internship/).first()).toBeVisible()
+  await page.getByRole('button', { name: 'Mark read' }).first().click()
+  await page.getByLabel('Minimum match score').fill('72')
+  await page.getByRole('button', { name: 'Save preferences' }).click()
+  await expect(page.getByText('Notification preferences saved.')).toBeVisible()
+  await page.getByRole('link', { name: 'Operations' }).click()
+  await expect(page.getByRole('heading', { name: 'Workflow queue' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Source health' })).toBeVisible()
+
   await page.setViewportSize({ width: 390, height: 844 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   await page.getByRole('button', { name: 'Sign out' }).click()

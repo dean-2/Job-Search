@@ -67,6 +67,10 @@ class Analyzer:
             )
             return
         await publish(self.redis, RESULTS, AnalyzedEnvelope(**base, payload=result))
+        LOG.info(
+            "JD analysis completed",
+            extra={"correlation_id": str(envelope.correlation_id)},
+        )
 
     async def analyze(self, envelope: JDRequestEnvelope) -> AnalysisSuccess:
         job = envelope.payload

@@ -8,6 +8,7 @@ import (
 	"mime"
 	"net/http"
 	"regexp"
+	"time"
 
 	"jobpilot/backend/internal/platform/auth"
 )
@@ -36,6 +37,7 @@ func (service *Service) Register(mux *http.ServeMux, credentials *auth.Service, 
 	register("POST /api/v1/applications/{id}/approve", h.approve)
 	register("POST /api/v1/applications/{id}/status", h.transition)
 	register("PUT /api/v1/applications/{id}/notes", h.notes)
+	register("PUT /api/v1/applications/{id}/deadline", h.deadline)
 }
 
 func (h handler) create(w http.ResponseWriter, r *http.Request) {
@@ -106,6 +108,22 @@ func (h handler) notes(w http.ResponseWriter, r *http.Request) {
 	}
 	item, err := h.service.Notes(r.Context(), r.PathValue("id"), *input.Notes)
 	h.respond(w, item, err, http.StatusOK)
+}
+
+func (h handler) deadline(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		Deadline json.RawMessage `json:"deadline_at"`
+	}
+	if !decode(w, r, &input) {
+		return
+	}
+	var deadline *time.Time
+	if err := json.Unmarshal(input.Deadline, &deadline); err != nil {
+		auth.WriteError(w, 400, "deadline_at must be an RFC 3339 timestamp or null")
+		return
+	}
+	item, err := h.service.Deadline(r.Context(), r.PathValue("id"), deadline)
+	h.respond(w, item, err, 200)
 }
 
 func (h handler) respond(w http.ResponseWriter, data any, err error, code int) {

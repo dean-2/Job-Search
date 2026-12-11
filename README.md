@@ -58,6 +58,15 @@ From Resume Studio, review a ready resume and create an application draft tied t
 - `POST /api/v1/applications` takes `resume_id`. Repeating it returns the existing application for that resume.
 - `GET /api/v1/applications` lists applications and accepts `candidate_id`. `GET /api/v1/applications/{id}` includes the status history.
 - `POST /api/v1/applications/{id}/approve` records explicit approval. `POST /api/v1/applications/{id}/status` records the next allowed status. `PUT /api/v1/applications/{id}/notes` updates notes.
+- `PUT /api/v1/applications/{id}/deadline` accepts an RFC 3339 `deadline_at` timestamp or `null`. Set a deadline in the tracker to receive reminders under the candidate's preferences.
+
+## Notifications and operations
+
+The notification feed covers strong matches, ready resumes, and approaching application deadlines. Configure the minimum match score, resume alerts, reminder window, and optional email from the Notifications tab. Dashboard notices are enabled by default. Email uses the verified profile address and is disabled until enabled in preferences.
+
+Set `NOTIFICATION_EMAIL_PROVIDER` to `console`, `smtp`, or `resend`. SMTP uses `NOTIFICATION_EMAIL_FROM`, `SMTP_ADDRESS`, optional `SMTP_USERNAME` and `SMTP_PASSWORD`, and `SMTP_STARTTLS` (default `true`). Resend uses `NOTIFICATION_EMAIL_FROM` and `RESEND_API_KEY`. The default `console` provider records delivery in the local log. `NOTIFICATION_INTERVAL` sets the retry and reminder scan cadence.
+
+The Operations tab shows source poll history and recent error rates, outbox lag, and dead-letter replay. The corresponding authenticated routes are `GET /api/v1/ops/sources`, `GET /api/v1/ops/outbox`, `GET /api/v1/ops/dlq`, and `POST /api/v1/ops/dlq/{id}/replay`. Scrape `GET /metrics` on the Go backend for Prometheus counters and gauges. Both services log event correlation IDs.
 
 ## Verification
 
@@ -82,6 +91,8 @@ For the candidate integration suite, start the full stack with `-f docker-compos
 Discovery and Streams integration tests use `JOBPILOT_TEST_DATABASE_URL` for a disposable PostgreSQL database and `JOBPILOT_TEST_REDIS_URL` for an isolated Redis database such as `redis://127.0.0.1:6379/7`. Run `go -C backend test -race -v ./internal/discovery ./internal/events` and run `python -m pytest tests/test_streams.py` from `ai-worker`.
 
 For the browser suite, run the Compose-backed Go integration test first with `JOBPILOT_TEST_FULL_DATABASE_URL` pointing at the stack database. Install Playwright Chromium with `npm --prefix frontend exec -- playwright install chromium` and run `npm --prefix frontend run test:e2e`. Set `JOBPILOT_BROWSER_CHANNEL=msedge` to use an installed Microsoft Edge. [Playwright browser setup](https://playwright.dev/docs/browsers)
+
+The integration overlay routes email to Mailpit. Set `JOBPILOT_TEST_MAILPIT_URL=http://127.0.0.1:8025` and `JOBPILOT_TEST_FULL_REDIS_URL=redis://127.0.0.1:6379/0` to verify actual SMTP delivery and dead-letter replay with the full-stack test. [Mailpit Docker docs](https://mailpit.axllent.org/docs/install/docker/)
 
 Use `docker compose --profile full down` to stop the stack and retain development data.
 

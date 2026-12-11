@@ -45,9 +45,9 @@ func (relay *Relay) Run(ctx context.Context) {
 
 func (relay *Relay) DeliverOne(ctx context.Context) (bool, error) {
 	var delivered bool
+	var event Envelope
 	err := db.InTx(ctx, relay.pool, func(tx pgx.Tx) error {
 		var id, stream string
-		var event Envelope
 		err := tx.QueryRow(ctx, `SELECT id::text,event_id::text,event_type,stream_name,aggregate_id::text,
       correlation_id::text,schema_version,payload,created_at FROM outbox_events
       WHERE published_at IS NULL ORDER BY created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED`).Scan(
@@ -74,5 +74,8 @@ func (relay *Relay) DeliverOne(ctx context.Context) (bool, error) {
 		delivered = err == nil
 		return err
 	})
+	if delivered && err == nil {
+		relay.log.Info("outbox event published", "event_type", event.EventType, "correlation_id", event.CorrelationID)
+	}
 	return delivered && err == nil, err
 }

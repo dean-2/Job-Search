@@ -26,10 +26,15 @@ type Service struct {
 	pool      *pgxpool.Pool
 	documents storage.DocumentStorage
 	log       *slog.Logger
+	onReady   func(context.Context, pgx.Tx, events.ResumeIdentity) error
 }
 
 func New(pool *pgxpool.Pool, documents storage.DocumentStorage, log *slog.Logger) *Service {
-	return &Service{pool, documents, log}
+	return &Service{pool: pool, documents: documents, log: log}
+}
+
+func (service *Service) SetReadyObserver(observer func(context.Context, pgx.Tx, events.ResumeIdentity) error) {
+	service.onReady = observer
 }
 
 func (service *Service) OnMatch(ctx context.Context, tx pgx.Tx, match matching.VerifiedMatch) error {
@@ -186,6 +191,11 @@ func (service *Service) Handle(ctx context.Context, envelope events.Envelope) er
 		}
 		if err := ready(ctx, tx, result); err != nil {
 			return err
+		}
+		if service.onReady != nil {
+			if err := service.onReady(ctx, tx, result.ResumeIdentity); err != nil {
+				return err
+			}
 		}
 		return closeWorkflow(ctx, tx, workflow, "completed", "")
 	})

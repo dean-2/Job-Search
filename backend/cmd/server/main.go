@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/redis/go-redis/v9"
 
 	"jobpilot/backend/internal/application"
@@ -19,6 +20,8 @@ import (
 	"jobpilot/backend/internal/discovery"
 	"jobpilot/backend/internal/events"
 	"jobpilot/backend/internal/matching"
+	"jobpilot/backend/internal/notification"
+	"jobpilot/backend/internal/operations"
 	"jobpilot/backend/internal/platform/aiclient"
 	"jobpilot/backend/internal/platform/auth"
 	"jobpilot/backend/internal/platform/db"
@@ -37,6 +40,14 @@ func main() {
 
 func run(log *slog.Logger) error {
 	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	provider, err := notification.NewProvider(notification.EmailConfig{
+		Provider: cfg.EmailProvider, From: cfg.EmailFrom, SMTPAddress: cfg.SMTPAddress,
+		SMTPUsername: cfg.SMTPUsername, SMTPPassword: cfg.SMTPPassword, SMTPStartTLS: cfg.SMTPStartTLS,
+		ResendKey: cfg.ResendKey, ResendURL: cfg.ResendURL,
+	}, log)
 	if err != nil {
 		return err
 	}
@@ -88,10 +99,21 @@ func run(log *slog.Logger) error {
 	jobs.Register(mux, credentials)
 	matches := matching.NewService(pool, cfg.ResumeMatchThreshold, log)
 	resumes := resume.New(pool, documents, log)
-	matches.SetMatchObserver(resumes.OnMatch)
+	notices := notification.New(pool, provider, log)
+	ops := operations.New(pool, cache, log)
+	matches.SetMatchObserver(func(ctx context.Context, tx pgx.Tx, match matching.VerifiedMatch) error {
+		if err := resumes.OnMatch(ctx, tx, match); err != nil {
+			return err
+		}
+		return notices.OnMatch(ctx, tx, match)
+	})
+	resumes.SetReadyObserver(notices.OnReady)
 	matches.Register(mux, credentials)
 	resumes.Register(mux, credentials)
 	application.New(pool).Register(mux, credentials, log)
+	notices.Register(mux, credentials)
+	ops.Register(mux, credentials)
+	go notices.Run(ctx, cfg.NotificationInterval)
 	relay := events.NewRelay(pool, cache, log, cfg.OutboxPollInterval)
 	relay.SetDeliveryObserver(resumes.OnPublish)
 	go relay.Run(ctx)
@@ -104,7 +126,7 @@ func run(log *slog.Logger) error {
 		}
 	})
 	server := &http.Server{
-		Addr: cfg.HTTPAddr, Handler: mux,
+		Addr: cfg.HTTPAddr, Handler: ops.Wrap(mux),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
 		WriteTimeout: cfg.AIWorkerTimeout + 15*time.Second, IdleTimeout: 60 * time.Second,
 	}

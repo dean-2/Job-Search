@@ -120,13 +120,17 @@ func TestMatchingFullStack(t *testing.T) {
 	app.token = login.Token
 	const candidates = "/api/v1/candidates"
 	var candidate, project, profile entity
+	email := fmt.Sprintf("integration-%d@example.test", time.Now().UnixNano())
 	call(t, ctx, app, "POST", candidates, map[string]any{
-		"full_name": "Integration Candidate", "email": "integration@example.test",
+		"full_name": "Integration Candidate", "email": email,
 		"summary":      "Backend Engineer Internship Build Go API PostgreSQL services.",
 		"target_roles": []string{"Backend Development"},
 		"links":        []string{"https://example.test/portfolio"},
 	}, 201, &candidate)
 	profilePath := candidates + "/" + candidate.ID
+	call(t, ctx, app, "PUT", "/api/v1/notification-preferences/"+candidate.ID, map[string]any{
+		"email_enabled": true, "min_match_score": 70, "notify_on_resume_ready": true, "deadline_reminder_hours": 24,
+	}, 200, nil)
 	for _, skill := range []string{"Golang", "Postgres"} {
 		call(t, ctx, app, "POST", profilePath+"/skills", map[string]string{"name": skill}, 201, nil)
 	}
@@ -210,7 +214,8 @@ func TestMatchingFullStack(t *testing.T) {
 	if historical.Match.ID != qualified.Match.ID || historical.Match.Profile != profile.ID {
 		t.Fatal("historical match reference changed")
 	}
-	verifyResumeStudio(t, ctx, app, candidate.ID, profile.ID, qualified.Job.ID, blocked.Job.ID)
+	verifyResumeStudio(t, ctx, app, candidate.ID, profile.ID, qualified.Job.ID, blocked.Job.ID, email)
+	verifyOperations(t, ctx, app, source.ID, qualified.Job.ID)
 }
 
 type storedResume struct {
@@ -231,7 +236,7 @@ type storedResume struct {
 	} `json:"cover_letter"`
 }
 
-func verifyResumeStudio(t *testing.T, ctx context.Context, app stack, candidate, profile, job, blocked string) {
+func verifyResumeStudio(t *testing.T, ctx context.Context, app stack, candidate, profile, job, blocked, email string) {
 	t.Helper()
 	root := "/api/v1/resumes"
 	list := root + "?candidate_id=" + candidate + "&job_id="
@@ -284,10 +289,10 @@ func verifyResumeStudio(t *testing.T, ctx context.Context, app stack, candidate,
 	if manual.Cover == nil || !strings.Contains(manual.Cover.Content, "Dear Hiring Team,") {
 		t.Fatal("manual generation omitted its verified cover letter")
 	}
-	verifyApplicationTracker(t, ctx, app, automatic, requested.ID)
+	verifyApplicationTracker(t, ctx, app, automatic, requested.ID, candidate, email)
 }
 
-func verifyApplicationTracker(t *testing.T, ctx context.Context, app stack, ready, rejected string) {
+func verifyApplicationTracker(t *testing.T, ctx context.Context, app stack, ready, rejected, candidate, email string) {
 	t.Helper()
 	resumeRoot := "/api/v1/resumes/"
 	root := "/api/v1/applications"
@@ -301,6 +306,8 @@ func verifyApplicationTracker(t *testing.T, ctx context.Context, app stack, read
 		t.Fatal("application draft creation was not idempotent")
 	}
 	path := root + "/" + created.ID
+	call(t, ctx, app, "PUT", path+"/deadline", map[string]any{"deadline_at": time.Now().UTC().Add(time.Hour)}, 200, nil)
+	verifyNotifications(t, ctx, app, candidate, email)
 	call(t, ctx, app, "POST", path+"/status", map[string]string{"status": "submitted"}, 409, nil)
 	call(t, ctx, app, "POST", path+"/status", map[string]string{"status": "approved"}, 400, nil)
 	call(t, ctx, app, "POST", path+"/approve", nil, 200, nil)

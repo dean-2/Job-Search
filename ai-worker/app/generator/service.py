@@ -67,15 +67,17 @@ class Generator:
             "schema_version": 1,
             "occurred_at": datetime.now(UTC),
         }
-        result = await self.generate(request)
+        correlation = str(envelope.correlation_id)
+        result = await self.generate(request, correlation)
         if isinstance(result, Generated):
             await publish(
                 self.cache, RESULTS, GeneratedEnvelope(**base, payload=result)
             )
         else:
             await publish(self.cache, RESULTS, FailureEnvelope(**base, payload=result))
+        LOG.info("resume result published", extra={"correlation_id": correlation})
 
-    async def generate(self, request: Request) -> Generated | Failure:
+    async def generate(self, request: Request, correlation: str) -> Generated | Failure:
         identity = Identity(
             resume_id=request.resume_id,
             job_id=request.job_id,
@@ -141,7 +143,10 @@ class Generator:
             except (KeyError, TypeError, ValueError):
                 report = ValidationReport(failure_reason="invalid_profile_render")
             feedback = report.failure_reason
-            LOG.warning("resume generation attempt failed", extra={"reason": feedback})
+            LOG.warning(
+                "resume generation attempt failed",
+                extra={"reason": feedback, "correlation_id": correlation},
+            )
         return Failure(
             **identity.model_dump(), attempt_count=3, validation_report=report
         )

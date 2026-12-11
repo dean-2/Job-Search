@@ -6,6 +6,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -44,6 +45,7 @@ type Application struct {
 	Status        string   `json:"application_status"`
 	ApprovedAt    *string  `json:"approved_at"`
 	SubmittedAt   *string  `json:"submitted_at"`
+	DeadlineAt    *string  `json:"deadline_at"`
 	Notes         string   `json:"notes"`
 	CreatedAt     string   `json:"created_at"`
 	UpdatedAt     string   `json:"updated_at"`
@@ -169,6 +171,22 @@ func (service *Service) Notes(ctx context.Context, id, notes string) (Applicatio
 			}
 		}
 		var err error
+		result, err = read(ctx, tx, id)
+		return err
+	})
+	return result, err
+}
+
+func (service *Service) Deadline(ctx context.Context, id string, deadline *time.Time) (Application, error) {
+	var result Application
+	err := db.InTx(ctx, service.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, "UPDATE applications SET deadline_at=$2,updated_at=clock_timestamp() WHERE id=$1", id, deadline)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrNotFound
+		}
 		result, err = read(ctx, tx, id)
 		return err
 	})

@@ -98,6 +98,8 @@ jobs:
         run: |
           . ./.env
           export JOBPILOT_TEST_FULL_DATABASE_URL="postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@127.0.0.1:5432/${POSTGRES_DB}?sslmode=disable"
+          export JOBPILOT_TEST_MAILPIT_URL=http://127.0.0.1:8025
+          export JOBPILOT_TEST_FULL_REDIS_URL=redis://127.0.0.1:6379/0
           go -C backend test -race -v ./integration
       - name: Verify the dashboard in a browser
         run: |

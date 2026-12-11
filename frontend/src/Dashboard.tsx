@@ -7,10 +7,12 @@ import { Candidates } from './features/candidate/Candidates'
 import { Jobs } from './features/jobs/Jobs'
 import { Resumes } from './features/resumes/Resumes'
 import { Applications } from './features/applications/Applications'
+import { Notifications } from './features/notifications/Notifications'
+import { Operations } from './features/notifications/Operations'
 
 const pages = [
   ['profile', 'Candidate profile'], ['jobs', 'Ranked jobs'], ['resumes', 'Resume Studio'],
-  ['applications', 'Applications'],
+  ['applications', 'Applications'], ['notifications', 'Notifications'], ['operations', 'Operations'],
 ] as const
 type View = typeof pages[number][0]
 
@@ -58,7 +60,7 @@ export function Dashboard({ session, username, signOut }: {
       </div>
     </aside>
     <main className="dashboard-content">
-      {view !== 'profile' && <div className="dashboard-top">
+      {view !== 'profile' && view !== 'operations' && <div className="dashboard-top">
         {candidates.error && <p className="error" role="alert">{candidates.error}</p>}
         {!!candidates.data?.length && <label>Active candidate
           <select value={candidate?.id ?? ''} onChange={(event) => {
@@ -74,6 +76,8 @@ export function Dashboard({ session, username, signOut }: {
         selected={resumeID} select={setResume} openApplication={openApplication} />}
       {view === 'applications' && <Applications key={candidate?.id} api={api} candidate={candidate?.id ?? ''}
         selected={applicationID} select={setApplication} openResume={openResume} />}
+      {view === 'notifications' && <Notifications key={candidate?.id} api={api} candidate={candidate?.id ?? ''} />}
+      {view === 'operations' && <Operations api={api} />}
     </main>
   </div>
 }

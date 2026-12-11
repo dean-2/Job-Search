@@ -149,7 +149,7 @@ func (service *Service) saveMatch(ctx context.Context, tx pgx.Tx, record storedP
 	}
 	score := Score(profile, job, req, at, service.threshold)
 	saved, err := putMatch(ctx, tx, record, job.ID, score)
-	if err != nil || service.onMatch == nil || !score.Explanation.Qualifies {
+	if err != nil || service.onMatch == nil {
 		return saved, err
 	}
 	requirements, err := json.Marshal(req)

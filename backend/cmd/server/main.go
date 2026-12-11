@@ -114,6 +114,7 @@ func run(log *slog.Logger) error {
 	notices.Register(mux, credentials)
 	ops.Register(mux, credentials)
 	go notices.Run(ctx, cfg.NotificationInterval)
+	go matches.RunBackfill(ctx)
 	relay := events.NewRelay(pool, cache, log, cfg.OutboxPollInterval)
 	relay.SetDeliveryObserver(resumes.OnPublish)
 	go relay.Run(ctx)

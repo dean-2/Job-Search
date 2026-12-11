@@ -15,6 +15,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"jobpilot/backend/internal/discovery"
 	"jobpilot/backend/internal/platform/db"
 )
@@ -112,7 +115,7 @@ func TestMatchingFullStack(t *testing.T) {
 	if endpoint == "" {
 		endpoint = "http://127.0.0.1:5173"
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 70*time.Second)
 	defer cancel()
 	app := stack{endpoint: endpoint, client: &http.Client{Timeout: 6 * time.Second}}
 	var login struct {
@@ -180,9 +183,12 @@ func TestMatchingFullStack(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	if result, err := service.Poll(ctx, source.ID); err != nil || result.Created != 3 {
-		t.Fatalf("fixture discovery %+v: %v", result, err)
-	}
+	overlap := backfillCandidate(t, ctx, app, email+".overlap")
+	overlapVersion := verifyDuringAnalysis(t, ctx, app, pool, overlap, source.ID, func() {
+		if result, err := service.Poll(ctx, source.ID); err != nil || result.Created != 3 {
+			t.Fatalf("fixture discovery %+v: %v", result, err)
+		}
+	})
 	filter := "/api/v1/jobs/ranked?candidate_id=" + candidate.ID + "&source_id=" + source.ID
 	var ranked []rankedItem
 	for {
@@ -205,6 +211,24 @@ func TestMatchingFullStack(t *testing.T) {
 		blocked.Match.Eligible || blocked.Match.Explanation.Qualifies || blocked.Match.Total < 70 {
 		t.Fatalf("incorrect ranked matches: %+v", ranked)
 	}
+	overlapFeed := "/api/v1/jobs/ranked?source_id=" + source.ID + "&candidate_id=" + overlap.ID
+	waitRankedVersion(t, ctx, app, overlapFeed, overlapVersion.ID)
+	assertBackfillQuiet(t, ctx, pool, overlapVersion.ID)
+
+	late := backfillCandidate(t, ctx, app, email+".late")
+	var lateVersion entity
+	call(t, ctx, app, "POST", candidates+"/"+late.ID+"/verify", nil, 201, &lateVersion)
+	lateFeed := "/api/v1/jobs/ranked?source_id=" + source.ID + "&candidate_id=" + late.ID
+	first := waitRankedVersion(t, ctx, app, lateFeed, lateVersion.ID)
+	assertBackfillQuiet(t, ctx, pool, lateVersion.ID)
+	if _, err := pool.Exec(ctx, "DELETE FROM job_matches WHERE id=$1", first[0].Match.ID); err != nil {
+		t.Fatal(err)
+	}
+	repaired := waitRankedVersion(t, ctx, app, lateFeed, lateVersion.ID)
+	if repaired[0].Match.ID == first[0].Match.ID || repaired[1].Match.ID != first[1].Match.ID {
+		t.Fatal("repair did not recreate only the missing match")
+	}
+	assertBackfillQuiet(t, ctx, pool, lateVersion.ID)
 	var detail map[string]any
 	path := "/api/v1/jobs/" + qualified.Job.ID + "/matches/" + candidate.ID
 	call(t, ctx, app, "GET", path, nil, 200, &detail)
@@ -213,10 +237,12 @@ func TestMatchingFullStack(t *testing.T) {
 	}
 	var next, rescored entity
 	call(t, ctx, app, "POST", profilePath+"/verify", nil, 201, &next)
+	backfilled := waitRankedVersion(t, ctx, app, filter, next.ID)
+	assertBackfillQuiet(t, ctx, pool, next.ID)
 	call(t, ctx, app, "POST", path+"/rescore", nil, 200, &rescored)
 	var repeated entity
 	call(t, ctx, app, "POST", path+"/rescore", nil, 200, &repeated)
-	if rescored.ID == "" || rescored.ID == qualified.Match.ID || rescored.ID != repeated.ID {
+	if rescored.ID != backfilled[0].Match.ID || rescored.ID == qualified.Match.ID || rescored.ID != repeated.ID {
 		t.Fatal("rescore was not idempotent per verified version")
 	}
 	var historical rankedItem
@@ -224,8 +250,191 @@ func TestMatchingFullStack(t *testing.T) {
 	if historical.Match.ID != qualified.Match.ID || historical.Match.Profile != profile.ID {
 		t.Fatal("historical match reference changed")
 	}
+	previous := waitRankedVersion(t, ctx, app, filter+"&profile_version_id="+profile.ID, profile.ID)
+	if previous[0].Match.ID != qualified.Match.ID || previous[1].Match.ID != blocked.Match.ID {
+		t.Fatal("historical ranked matches changed")
+	}
 	verifyResumeStudio(t, ctx, app, candidate.ID, profile.ID, qualified.Job.ID, blocked.Job.ID, email)
 	verifyOperations(t, ctx, app, source.ID, qualified.Job.ID)
+	verifyBackfillAcrossPages(t, ctx, pool, qualified.Job.ID, lateVersion.ID)
+	t.Run("candidate_page_resets_job_cursor", func(t *testing.T) {
+		verifyBackfillResetsJobCursor(t, ctx, pool, lateVersion.ID)
+	})
+}
+
+func verifyBackfillAcrossPages(t *testing.T, ctx context.Context, pool *pgxpool.Pool, job, version string) {
+	t.Helper()
+	// Add analyzed jobs directly to leave gaps without sending analysis events.
+	const jobCount = 140
+	_, err := pool.Exec(ctx, `WITH copies AS (
+	  INSERT INTO jobs(id,source_id,external_id,canonical_hash,title,company_name,raw_description,
+	    normalized_description,source_url,status,last_seen_at)
+	  SELECT lpad(n::text,32,'0')::uuid,source_id,external_id||'-backfill-'||n,canonical_hash||'-backfill-'||n,title,company_name,
+	    raw_description,normalized_description,source_url,'analyzed',now()
+	  FROM jobs CROSS JOIN generate_series(1,$2::integer) n WHERE id=$1
+	  RETURNING id
+	)
+	INSERT INTO job_requirements(job_id,mandatory_skills,eligible_for_fresher,eligible_for_internship,
+	  student_only,employment_kind,location_eligibility,role_category,extracted_by_model)
+	SELECT copies.id,r.mandatory_skills,r.eligible_for_fresher,r.eligible_for_internship,
+	  r.student_only,r.employment_kind,r.location_eligibility,r.role_category,r.extracted_by_model
+	FROM copies CROSS JOIN job_requirements r WHERE r.job_id=$1`, job, jobCount)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	for {
+		var repaired int
+		err := pool.QueryRow(deadline, `SELECT count(*) FROM job_matches m JOIN jobs j ON j.id=m.job_id
+		  JOIN jobs original ON original.id=$1 AND original.source_id=j.source_id
+		  WHERE m.profile_version_id=$2 AND starts_with(j.external_id,original.external_id||'-backfill-')`,
+			job, version).Scan(&repaired)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if repaired == jobCount {
+			break
+		}
+		select {
+		case <-deadline.Done():
+			t.Fatalf("repaired %d of %d matches across pages", repaired, jobCount)
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	assertBackfillQuiet(t, ctx, pool, version)
+}
+
+func verifyBackfillResetsJobCursor(t *testing.T, ctx context.Context, pool *pgxpool.Pool, templateVersion string) {
+	t.Helper()
+	// The 33 ordered fixture IDs sort before the generated UUIDs. Candidate 33
+	// starts page two, and the first of the 140 ordered jobs is on page one.
+	const candidate = "00000000-0000-0000-0000-000000000033"
+	const job = "00000000-0000-0000-0000-000000000001"
+	var version string
+	err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO candidates(id,full_name)
+		  SELECT lpad(n::text,32,'0')::uuid,'Backfill Cursor Fixture' FROM generate_series(1,33) n`); err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `INSERT INTO candidate_profile_versions(candidate_id,version_number,snapshot)
+		  SELECT $1,1,snapshot FROM candidate_profile_versions WHERE id=$2 RETURNING id`,
+			candidate, templateVersion).Scan(&version); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, "UPDATE candidates SET active_profile_version_id=$1 WHERE id=$2", version, candidate)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	for {
+		var repaired bool
+		if err := pool.QueryRow(ctx, `SELECT EXISTS(SELECT FROM job_matches
+		  WHERE candidate_id=$1 AND profile_version_id=$2 AND job_id=$3)`, candidate, version, job).Scan(&repaired); err != nil {
+			t.Fatal(err)
+		}
+		if repaired {
+			break
+		}
+		select {
+		case <-deadline.Done():
+			t.Fatal("backfill skipped the first job page for the second candidate page")
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	assertBackfillQuiet(t, ctx, pool, version)
+}
+
+func backfillCandidate(t *testing.T, ctx context.Context, app stack, email string) entity {
+	t.Helper()
+	var candidate entity
+	call(t, ctx, app, "POST", "/api/v1/candidates", map[string]string{"full_name": "Backfill Candidate", "email": email}, 201, &candidate)
+	call(t, ctx, app, "PUT", "/api/v1/notification-preferences/"+candidate.ID, map[string]any{
+		"email_enabled": true, "min_match_score": 0, "notify_on_resume_ready": true, "deadline_reminder_hours": 24,
+	}, 200, nil)
+	return candidate
+}
+
+func waitRankedVersion(t *testing.T, ctx context.Context, app stack, feed, version string) []rankedItem {
+	t.Helper()
+	deadline, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	for {
+		var ranked []rankedItem
+		call(t, deadline, app, "GET", feed, nil, 200, &ranked)
+		if len(ranked) == 2 && ranked[0].Match.Profile == version && ranked[1].Match.Profile == version {
+			return ranked
+		}
+		select {
+		case <-deadline.Done():
+			t.Fatalf("ranked feed did not fill for version %s before rescore: %+v", version, ranked)
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}
+
+func assertBackfillQuiet(t *testing.T, ctx context.Context, pool *pgxpool.Pool, version string) {
+	t.Helper()
+	var resumes, notices int
+	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM resumes WHERE profile_version_id=$1),
+ (SELECT count(*) FROM notifications WHERE metadata->>'profile_version_id'=$1::uuid::text)`, version).Scan(&resumes, &notices); err != nil {
+		t.Fatal(err)
+	}
+	if resumes != 0 || notices != 0 {
+		t.Fatalf("backfill emitted %d resumes and %d notifications for version %s", resumes, notices, version)
+	}
+}
+
+// Pause one analysis after it reads the active profiles but before it commits.
+func verifyDuringAnalysis(t *testing.T, ctx context.Context, app stack, pool *pgxpool.Pool, candidate entity, source string, poll func()) entity {
+	t.Helper()
+	conn, err := pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock(501, 633)"); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if _, err := conn.Exec(cleanup, `SELECT pg_advisory_unlock(501, 633);
+ DROP TRIGGER IF EXISTS test_matching_overlap ON workflow_tasks;
+ DROP FUNCTION IF EXISTS test_matching_overlap()`); err != nil {
+			t.Error(err)
+		}
+	}()
+	// source is the UUID generated by the test database.
+	if _, err := conn.Exec(ctx, fmt.Sprintf(`CREATE FUNCTION test_matching_overlap() RETURNS trigger LANGUAGE plpgsql AS $$
+ BEGIN
+   IF NEW.status='completed' AND EXISTS(SELECT FROM workflow_runs w JOIN jobs j ON j.id=w.aggregate_id
+     WHERE w.id=NEW.workflow_run_id AND j.source_id='%s' AND j.title='Backend Engineer Internship') THEN
+     PERFORM pg_advisory_xact_lock(501, 633);
+   END IF;
+   RETURN NEW;
+ END $$;
+ CREATE TRIGGER test_matching_overlap BEFORE UPDATE ON workflow_tasks FOR EACH ROW EXECUTE FUNCTION test_matching_overlap()`, source)); err != nil {
+		t.Fatal(err)
+	}
+	poll()
+	for {
+		var waiting bool
+		if err := conn.QueryRow(ctx, `SELECT EXISTS(SELECT FROM pg_locks WHERE locktype='advisory'
+ AND classid=501 AND objid=633 AND NOT granted)`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	var version entity
+	call(t, ctx, app, "POST", "/api/v1/candidates/"+candidate.ID+"/verify", nil, 201, &version)
+	return version
 }
 
 type storedResume struct {

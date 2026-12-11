@@ -72,7 +72,7 @@ func requirementsByJob(ctx context.Context, q queryer, id string) (events.Requir
 	return req, at, err
 }
 
-func putMatch(ctx context.Context, tx pgx.Tx, profile storedProfile, job string, score Scores) (json.RawMessage, error) {
+func putMatch(ctx context.Context, tx pgx.Tx, profile storedProfile, job string, score Scores, replace bool) (json.RawMessage, error) {
 	var result json.RawMessage
 	err := tx.QueryRow(ctx, `INSERT INTO job_matches AS m
    (candidate_id,profile_version_id,job_id,scoring_version,is_eligible,eligibility_reasons,
@@ -85,12 +85,16 @@ func putMatch(ctx context.Context, tx pgx.Tx, profile storedProfile, job string,
      preferred_score=excluded.preferred_score,career_score=excluded.career_score,total_score=excluded.total_score,
      priority_band=excluded.priority_band,missing_skills=excluded.missing_skills,
      matching_project_ids=excluded.matching_project_ids,explanation=excluded.explanation
+   WHERE $17
    RETURNING to_jsonb(m)`,
 		profile.Candidate, profile.Version, job, ScoringVersion, score.IsEligible, score.Reasons, score.Technical,
 		score.Role, score.Project, score.Preferred, score.Career, score.Total, score.Priority, score.Missing,
-		score.Projects, score.Explanation).Scan(&result)
+		score.Projects, score.Explanation, replace).Scan(&result)
 	return result, err
 }
+
+// Both the feed and backfill use this predicate with jobs aliased as j.
+const rankedJobStatus = `j.status IN ('analyzed','active')`
 
 type Filters struct {
 	Eligible                   *bool
@@ -110,7 +114,7 @@ func (service *Service) Ranked(ctx context.Context, candidate, version string, f
                j.created_at AS created,j.id
         FROM job_matches m JOIN jobs j ON j.id=m.job_id
         WHERE m.candidate_id=$1 AND m.profile_version_id=$2 AND m.scoring_version=$3
-          AND j.status IN ('analyzed','active')
+          AND `+rankedJobStatus+`
           AND ($4::boolean IS NULL OR m.is_eligible=$4)
           AND ($5='' OR m.priority_band=$5) AND ($6='' OR j.category=$6)
           AND ($7='' OR EXISTS(SELECT FROM job_source_references ref WHERE ref.job_id=j.id

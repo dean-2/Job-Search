@@ -143,12 +143,11 @@ func (service *Service) Rescore(ctx context.Context, candidate, version, jobID s
 }
 
 func (service *Service) saveMatch(ctx context.Context, tx pgx.Tx, record storedProfile, job Job, req events.Requirements, at time.Time) (json.RawMessage, error) {
-	var profile Profile
-	if err := json.Unmarshal(record.Snapshot, &profile); err != nil {
-		return nil, fmt.Errorf("invalid verified profile snapshot: %w", err)
+	score, err := service.scoreMatch(record, job, req, at)
+	if err != nil {
+		return nil, err
 	}
-	score := Score(profile, job, req, at, service.threshold)
-	saved, err := putMatch(ctx, tx, record, job.ID, score)
+	saved, err := putMatch(ctx, tx, record, job.ID, score, true)
 	if err != nil || service.onMatch == nil {
 		return saved, err
 	}
@@ -159,4 +158,12 @@ func (service *Service) saveMatch(ctx context.Context, tx pgx.Tx, record storedP
 	return saved, service.onMatch(ctx, tx, VerifiedMatch{
 		Candidate: record.Candidate, Version: record.Version, Snapshot: record.Snapshot, Requirements: requirements, Job: job, Score: score,
 	})
+}
+
+func (service *Service) scoreMatch(record storedProfile, job Job, req events.Requirements, at time.Time) (Scores, error) {
+	var profile Profile
+	if err := json.Unmarshal(record.Snapshot, &profile); err != nil {
+		return Scores{}, fmt.Errorf("invalid verified profile snapshot: %w", err)
+	}
+	return Score(profile, job, req, at, service.threshold), nil
 }

@@ -121,7 +121,7 @@ Completed and verified locally on 11 December 2026 in commit `c7c772316b6c8fcd19
 
 ## Milestone 7 — Release verification, security, and production deployment
 
-Completed and verified locally on 11 December 2026.
+Completed and verified locally on 11 December 2026 in commit `0b4dc4aaec92e2391e71841a02f93a8d4f663404`.
 
 - Production Compose runs the dashboard, Go API, and Python worker as non-root with read-only root filesystems. It keeps the API and worker private and connects to externally managed PostgreSQL, Redis, and S3-compatible storage. The dashboard proxy limits authentication requests and sets browser security headers.
 - Both services support `STORAGE_BACKEND=s3` and the shared `S3_*` settings. S3 uses TLS by default. Go uploads use conditional writes, and each worker generation writes artifacts under a new key prefix. Local storage publishes complete artifacts atomically.

@@ -73,7 +73,7 @@ Completed and verified locally on 11 December 2026 in commit `077a2aea95dd56c37c
 
 ## Milestone 4 — Resume Studio and LaTeX
 
-Completed and verified locally on 11 December 2026.
+Completed and verified locally on 11 December 2026 in commit `2a16cef34faa01fb766e7c98dace113a64f3e2a1`.
 
 - Migration `000004_documents_domain` adds resumes, verified claims, and cover letters. Automatic requests deduplicate by candidate, job, verified version, and template.
 - The [resume generation events](docs/contracts/resume_generation_events.json) carry a full immutable profile, job requirements, and exact verified claims. Automatic requests share the qualifying match transaction. Manual requests still require eligibility.
@@ -87,3 +87,18 @@ Completed and verified locally on 11 December 2026.
 - Real PostgreSQL, Redis, and TeX Live integration passed. An eligible match generated a resume automatically, an ineligible match generated none, and a deliberately overflowing first PDF regenerated into a readable one-page PDF with valid links and no overflow above 10 pt.
 - The same test verified stored evidence mappings, escaped TeX, both downloads, and manual generation with a cover letter. The model HTTP fixture supplied controlled selections.
 - Foundation and candidate smoke tests passed. The LaTeX container ran as UID 10001 and left no compilation directories in its temporary filesystem.
+
+## Milestone 5 — Dashboard and application tracker
+
+Completed and verified locally on 11 December 2026.
+
+- Migration `000005_applications_domain` adds application drafts, explicit status transitions, and immutable application events. Resume review status is recorded separately from generation status. Database foreign keys tie an application to its exact resume and optional cover letter.
+- Go protects the application and resume review APIs with JWT authentication. One draft is allowed per resume. The explicit approval endpoint must succeed before the operator can record a submission. JobPilot provides a link to the employer's posting and records the operator's actions.
+- The dashboard provides candidate editing and verification, ranked job filters and match explanations, manual URL intake, PDF preview and downloads, evidence traceability, resume review and regeneration, and application status and activity history.
+
+### Verification
+
+- The Playwright browser suite passed in headless Microsoft Edge against the full stack. It covered login, DOCX import, draft edit and verification, ranked job and match detail, PDF preview and download, resume approval, application approval and submission recording, notes, and sign-out. It also checked the tracker at a phone viewport.
+- The Compose-backed Go integration suite rejected a status change that bypassed approval and a draft request using a rejected resume. It verified idempotent draft creation, the application chain through offer, and the audit event sequence. PostgreSQL rejected a direct edit to the audit history.
+- Go vet and race-enabled tests, Ruff and all 15 Python tests, TypeScript, Vitest, and the production build passed.
+- Upgraded Vite and Vitest within their major versions. The refreshed npm audit reported zero advisories.

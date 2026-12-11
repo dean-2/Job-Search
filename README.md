@@ -49,6 +49,15 @@ Set `LLM_GENERATION_MODEL` to enable tailored documents from qualifying matches.
 - `POST /api/v1/resumes` requests a resume for an eligible match, even below the automatic score threshold. Send `candidate_id` and `job_id`, with optional `profile_version_id` and `cover_letter`.
 - `GET /api/v1/resumes` lists document records and accepts `candidate_id` and `job_id` filters. `GET /api/v1/resumes/{id}` returns validation results and claim-to-evidence links.
 - `GET /api/v1/resumes/{id}/pdf` and `GET /api/v1/resumes/{id}/tex` download ready artifacts. Use `?inline=1` for PDF preview.
+- `PUT /api/v1/resumes/{id}/review` records an approved or rejected review for a ready artifact.
+
+## Application tracker
+
+From Resume Studio, review a ready resume and create an application draft tied to that exact version. Approve the application in JobPilot, apply on the employer's site, and record the submission and later outcomes in the tracker. Creating a draft or approving it only updates JobPilot's records.
+
+- `POST /api/v1/applications` takes `resume_id`. Repeating it returns the existing application for that resume.
+- `GET /api/v1/applications` lists applications and accepts `candidate_id`. `GET /api/v1/applications/{id}` includes the status history.
+- `POST /api/v1/applications/{id}/approve` records explicit approval. `POST /api/v1/applications/{id}/status` records the next allowed status. `PUT /api/v1/applications/{id}/notes` updates notes.
 
 ## Verification
 
@@ -71,6 +80,8 @@ Set the development login password in `JOBPILOT_DEV_PASSWORD` and run `python de
 For the candidate integration suite, start the full stack with `-f docker-compose.yml -f deploy/docker/compose.candidate-test.yml`, then run `python deploy/docker/candidate_smoke.py` against a disposable Compose project. The overlay runs a local model fixture so verification needs no external credentials.
 
 Discovery and Streams integration tests use `JOBPILOT_TEST_DATABASE_URL` for a disposable PostgreSQL database and `JOBPILOT_TEST_REDIS_URL` for an isolated Redis database such as `redis://127.0.0.1:6379/7`. Run `go -C backend test -race -v ./internal/discovery ./internal/events` and run `python -m pytest tests/test_streams.py` from `ai-worker`.
+
+For the browser suite, run the Compose-backed Go integration test first with `JOBPILOT_TEST_FULL_DATABASE_URL` pointing at the stack database. Install Playwright Chromium with `npm --prefix frontend exec -- playwright install chromium` and run `npm --prefix frontend run test:e2e`. Set `JOBPILOT_BROWSER_CHANNEL=msedge` to use an installed Microsoft Edge. [Playwright browser setup](https://playwright.dev/docs/browsers)
 
 Use `docker compose --profile full down` to stop the stack and retain development data.
 

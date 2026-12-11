@@ -14,6 +14,4 @@ Python extracts and validates JD requirements before sending its result to Go. G
 
 For a qualifying match, Go records the resume and its generation request in the matching transaction. The worker uses the generation model to select exact claims from the verified evidence catalog and renders the versioned template. TeX runs as a non-root user with shell escape disabled, file and runtime limits, and a private temporary directory. Python validates the PDF with pypdf. Go checks the returned evidence, artifact keys, and file headers before marking the resume ready. [TeX Live file restrictions](https://ftp.math.utah.edu/pub/texlive/Contents/live/texmf-dist/doc/kpathsea/kpathsea.pdf)
 
-## Pipeline planned for later milestones
-
-The user approves each application in the dashboard. Application tracking records the user's actions and job outcomes.
+The dashboard provides profile editing, ranked matches, artifact review, and application tracking. Go accepts each application approval as a separate action and prevents a submission record before approval. The application retains its exact resume and verified profile linkage. PostgreSQL preserves the audit events for every approval, status change, and notes update.

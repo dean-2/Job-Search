@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { Session } from '../../api/client'
 import { CandidateApi } from './api'
@@ -15,8 +15,11 @@ function rowTitle(row: RecordFields) {
   return String(row.title || row.name || row.role || row.institution || row.claim_text || 'Draft record')
 }
 
-export function Candidates({ session }: { session: Session }) {
+export function Candidates({ session, initialCandidate = '', onSelection }: {
+  session: Session; initialCandidate?: string; onSelection?: (id: string) => void
+}) {
   const api = useMemo(() => new CandidateApi(session), [session])
+  const initial = useRef(initialCandidate)
   const [profiles, setProfiles] = useState<CandidateRecord[]>([])
   const [selected, setSelected] = useState('')
   const [draft, setDraft] = useState<Draft>()
@@ -34,7 +37,7 @@ export function Candidates({ session }: { session: Session }) {
       (result) => {
         if (!active) return
         setProfiles(result)
-        setSelected(result[0]?.id ?? '')
+        setSelected(result.find((candidate) => candidate.id === initial.current)?.id ?? result[0]?.id ?? '')
         setLoading(false)
       },
       (failure: Error) => {
@@ -45,6 +48,10 @@ export function Candidates({ session }: { session: Session }) {
     )
     return () => { active = false }
   }, [api])
+
+  useEffect(() => {
+    if (selected) onSelection?.(selected)
+  }, [selected, onSelection])
 
   useEffect(() => {
     if (!selected) return

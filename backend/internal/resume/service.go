@@ -125,6 +125,25 @@ func (service *Service) OnPublish(ctx context.Context, tx pgx.Tx, envelope event
 	return err
 }
 
+func (service *Service) Review(ctx context.Context, id, review string) (json.RawMessage, error) {
+	var value json.RawMessage
+	err := db.InTx(ctx, service.pool, func(tx pgx.Tx) error {
+		var status, current string
+		if err := tx.QueryRow(ctx, "SELECT status,review_status FROM resumes WHERE id=$1 FOR UPDATE", id).Scan(&status, &current); err != nil {
+			return missing(err)
+		}
+		if status != "ready" {
+			return ErrNotReady
+		}
+		if current == review {
+			return tx.QueryRow(ctx, "SELECT to_jsonb(r) FROM resumes r WHERE id=$1", id).Scan(&value)
+		}
+		return tx.QueryRow(ctx, `UPDATE resumes r SET review_status=$2,reviewed_at=clock_timestamp(),
+			updated_at=clock_timestamp() WHERE id=$1 RETURNING to_jsonb(r)`, id, review).Scan(&value)
+	})
+	return value, err
+}
+
 func (service *Service) Handle(ctx context.Context, envelope events.Envelope) error {
 	result, err := envelope.ResumeResult()
 	if err != nil {

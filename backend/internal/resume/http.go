@@ -26,6 +26,7 @@ func (service *Service) Register(mux *http.ServeMux, credentials *auth.Service) 
 	register("POST /api/v1/resumes", service.requestHTTP)
 	register("GET /api/v1/resumes", service.list)
 	register("GET /api/v1/resumes/{id}", service.detail)
+	register("PUT /api/v1/resumes/{id}/review", service.review)
 	register("GET /api/v1/resumes/{id}/pdf", service.download("pdf_storage_key", "application/pdf", "resume.pdf"))
 	register("GET /api/v1/resumes/{id}/tex", service.download("tex_storage_key", "application/x-tex", "resume.tex"))
 }
@@ -65,18 +66,39 @@ func (service *Service) list(w http.ResponseWriter, r *http.Request) {
 	}
 	var value json.RawMessage
 	err := service.pool.QueryRow(r.Context(), `SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.created_at DESC,r.id),'[]')
-  FROM (SELECT * FROM resumes WHERE ($1='' OR candidate_id=NULLIF($1,'')::uuid)
-   AND ($2='' OR job_id=NULLIF($2,'')::uuid) ORDER BY created_at DESC,id LIMIT 200) r`, candidate, job).Scan(&value)
+  FROM (SELECT r.*,j.title AS job_title,j.company_name FROM resumes r JOIN jobs j ON r.job_id=j.id
+   WHERE ($1='' OR r.candidate_id=NULLIF($1,'')::uuid)
+   AND ($2='' OR r.job_id=NULLIF($2,'')::uuid) ORDER BY r.created_at DESC,r.id LIMIT 200) r`, candidate, job).Scan(&value)
 	service.respond(w, value, err, http.StatusOK)
 }
 
 func (service *Service) detail(w http.ResponseWriter, r *http.Request) {
 	var value json.RawMessage
-	err := service.pool.QueryRow(r.Context(), `SELECT to_jsonb(r) || jsonb_build_object(
+	err := service.pool.QueryRow(r.Context(), `SELECT to_jsonb(r) || jsonb_build_object('job_title',j.title,'company_name',j.company_name,
    'claims', (SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY c.section,c.id),'[]') FROM resume_claims c WHERE c.resume_id=r.id),
    'cover_letter', (SELECT to_jsonb(l) FROM cover_letters l WHERE l.resume_id=r.id))
-   FROM resumes r WHERE r.id=$1`, r.PathValue("id")).Scan(&value)
+   FROM resumes r JOIN jobs j ON r.job_id=j.id WHERE r.id=$1`, r.PathValue("id")).Scan(&value)
 	service.respond(w, value, missing(err), http.StatusOK)
+}
+
+func (service *Service) review(w http.ResponseWriter, r *http.Request) {
+	media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if media != "application/json" {
+		auth.WriteError(w, http.StatusUnsupportedMediaType, "expected application/json")
+		return
+	}
+	var request struct {
+		Status string `json:"status"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&request); err != nil || !errors.Is(decoder.Decode(new(any)), io.EOF) ||
+		(request.Status != "approved" && request.Status != "rejected") {
+		auth.WriteError(w, http.StatusBadRequest, "review status must be approved or rejected")
+		return
+	}
+	value, err := service.Review(r.Context(), r.PathValue("id"), request.Status)
+	service.respond(w, value, err, http.StatusOK)
 }
 
 func (service *Service) download(column, mediaType, filename string) http.HandlerFunc {

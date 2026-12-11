@@ -284,6 +284,42 @@ func verifyResumeStudio(t *testing.T, ctx context.Context, app stack, candidate,
 	if manual.Cover == nil || !strings.Contains(manual.Cover.Content, "Dear Hiring Team,") {
 		t.Fatal("manual generation omitted its verified cover letter")
 	}
+	verifyApplicationTracker(t, ctx, app, automatic, requested.ID)
+}
+
+func verifyApplicationTracker(t *testing.T, ctx context.Context, app stack, ready, rejected string) {
+	t.Helper()
+	resumeRoot := "/api/v1/resumes/"
+	root := "/api/v1/applications"
+	call(t, ctx, app, "PUT", resumeRoot+rejected+"/review", map[string]string{"status": "rejected"}, 200, nil)
+	call(t, ctx, app, "POST", root, map[string]string{"resume_id": rejected}, 409, nil)
+	call(t, ctx, app, "PUT", resumeRoot+ready+"/review", map[string]string{"status": "approved"}, 200, nil)
+	var created, repeated entity
+	call(t, ctx, app, "POST", root, map[string]string{"resume_id": ready}, 201, &created)
+	call(t, ctx, app, "POST", root, map[string]string{"resume_id": ready}, 200, &repeated)
+	if created.ID == "" || created != repeated {
+		t.Fatal("application draft creation was not idempotent")
+	}
+	path := root + "/" + created.ID
+	call(t, ctx, app, "POST", path+"/status", map[string]string{"status": "submitted"}, 409, nil)
+	call(t, ctx, app, "POST", path+"/status", map[string]string{"status": "approved"}, 400, nil)
+	call(t, ctx, app, "POST", path+"/approve", nil, 200, nil)
+	call(t, ctx, app, "POST", path+"/approve", nil, 200, nil)
+	for _, status := range []string{"submitted", "interviewing", "offer"} {
+		call(t, ctx, app, "POST", path+"/status", map[string]string{"status": status}, 200, nil)
+	}
+	call(t, ctx, app, "PUT", path+"/notes", map[string]string{"notes": "Interview follow-up"}, 200, nil)
+	var detail struct {
+		Status string `json:"application_status"`
+		Resume string `json:"resume_id"`
+		Events []struct {
+			Kind string `json:"event_type"`
+		} `json:"events"`
+	}
+	call(t, ctx, app, "GET", path, nil, 200, &detail)
+	if detail.Status != "offer" || detail.Resume != ready || len(detail.Events) != 6 || detail.Events[5].Kind != "notes_updated" {
+		t.Fatalf("application status or immutable history is incorrect: %+v", detail)
+	}
 }
 
 func waitResume(t *testing.T, ctx context.Context, app stack, path string) storedResume {

@@ -13,6 +13,7 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
+	"jobpilot/backend/internal/application"
 	"jobpilot/backend/internal/candidate"
 	"jobpilot/backend/internal/config"
 	"jobpilot/backend/internal/discovery"
@@ -90,6 +91,7 @@ func run(log *slog.Logger) error {
 	matches.SetMatchObserver(resumes.OnMatch)
 	matches.Register(mux, credentials)
 	resumes.Register(mux, credentials)
+	application.New(pool).Register(mux, credentials, log)
 	relay := events.NewRelay(pool, cache, log, cfg.OutboxPollInterval)
 	relay.SetDeliveryObserver(resumes.OnPublish)
 	go relay.Run(ctx)

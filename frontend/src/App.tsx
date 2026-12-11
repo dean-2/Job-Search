@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError, currentUser, health, login } from './api/client'
 import type { Session } from './api/client'
-import { Candidates } from './features/candidate/Candidates'
+import { Dashboard } from './Dashboard'
 
 type Connection = 'checking' | 'connected' | 'unreachable'
 
@@ -53,32 +53,25 @@ export function App() {
     }
   }
 
+  if (account) {
+    return <Dashboard session={account.session} username={account.username} signOut={() => setAccount(undefined)} />
+  }
+
   return (
-    <main className={account ? 'shell workspace' : 'shell'}>
+    <main className="shell">
       <header className="brand">
         <span className="brand-mark" aria-hidden="true">J</span>
         <span>JobPilot</span>
       </header>
       <section className="panel" aria-labelledby="title">
-        {account ? (
-          <>
-            <h1 id="title">Signed in</h1>
-            <p className="account">{account.username}</p>
-            <button type="button" onClick={() => setAccount(undefined)}>Sign out</button>
-          </>
-        ) : (
-          <>
-            <h1 id="title">Sign in</h1>
-            <form onSubmit={signIn}>
-              <label>Username<input name="username" autoComplete="username" required /></label>
-              <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
-              {error && <p className="error" role="alert">{error}</p>}
-              <button disabled={busy} type="submit">{busy ? 'Signing in…' : 'Sign in'}</button>
-            </form>
-          </>
-        )}
+        <h1 id="title">Sign in</h1>
+        <form onSubmit={signIn}>
+          <label>Username<input name="username" autoComplete="username" required /></label>
+          <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
+          {error && <p className="error" role="alert">{error}</p>}
+          <button disabled={busy} type="submit">{busy ? 'Signing in…' : 'Sign in'}</button>
+        </form>
       </section>
-      {account && <Candidates session={account.session} />}
       <footer className="status">
         <p role="status"><span className={`dot ${connection}`} /> Backend {connection}</p>
         {connection === 'unreachable' && (
